@@ -1,0 +1,31 @@
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+class Settings(BaseSettings):
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+
+    log_level: str = Field(validation_alias="LOG_LEVEL")
+    environment: str = Field(validation_alias="ENVIRONMENT")
+
+    jwt_secret_key: str = Field(validation_alias="JWT_SECRET")
+    jwt_algorithm: str = Field(validation_alias="JWT_ALGORITHM")
+    access_token_expire_minutes: int = Field(validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES")
+    refresh_token_expire_days: int = Field(validation_alias="REFRESH_TOKEN_EXPIRE_DAYS")
+    password_reset_token_expire_minutes: int = Field(validation_alias="PASSWORD_RESET_TOKEN_EXPIRE_MINUTES")
+
+    db_user: str = Field(validation_alias="POSTGRES_USER")
+    db_password: str = Field(validation_alias="POSTGRES_PASSWORD")
+    db_name: str = Field(validation_alias="POSTGRES_DB")
+    db_host: str = Field(validation_alias="POSTGRES_HOST")
+    db_port: int = Field(validation_alias="POSTGRES_PORT")
+
+    @property
+    def db_url(self) -> str:
+        return (
+            f"postgresql+asyncpg://"
+            f"{self.db_user}:{self.db_password}"
+            f"@{self.db_host}:{self.db_port}/{self.db_name}"
+        )
+
+settings = Settings()
