@@ -32,3 +32,11 @@ Aplicar las migranciones:
 alembic upgrade head
 ```
 
+Probar endpoints de /livez y /readyz: 
+
+1. levantar el server de fastapi:
+  doc: https://fastapi.tiangolo.com/es/#installation
+  ```bash
+uv run fastapi dev
+  ```
+Despues simplemente es entrar en la direccion que nos tira por la temrinal y entrar a /livez o /readyz.
