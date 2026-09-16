@@ -1,5 +1,5 @@
 from fastapi import FastAPI
-from api.health import router
+from app.api.health import router
 app = FastAPI()
 
 app.include_router(router)

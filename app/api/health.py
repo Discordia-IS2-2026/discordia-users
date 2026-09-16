@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Response, status
 from sqlalchemy.orm import Session
-from db.session import check_db
+from app.db.session import check_db
 
 router = APIRouter()
 

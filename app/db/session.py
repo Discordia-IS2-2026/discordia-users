@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy import text
 from sqlalchemy.orm import declarative_base
-from core.config import settings
+from app.core.config import settings
 
 Base = declarative_base()
 engine: AsyncEngine = create_async_engine(settings.db_url, pool_pre_ping=True)

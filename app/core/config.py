@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     db_name: str = Field(validation_alias="POSTGRES_DB")
     db_host: str = Field(validation_alias="POSTGRES_HOST")
     db_port: int = Field(validation_alias="POSTGRES_PORT")
+    host: str = Field(validation_alias="HOST")
+    port: int = Field(validation_alias="PORT")
 
     @property
     def db_url(self) -> str:
