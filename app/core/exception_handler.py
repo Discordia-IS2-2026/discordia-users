@@ -1,7 +1,8 @@
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials
+from app.core.security import InvalidTokenError
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
     first_error = exc.errors()[0]
@@ -46,6 +47,31 @@ async def username_already_exists_handler(
             "title": "username already exists",
             "status": 409,
             "detail": "The username is already registered.",
+            "instance": str(request.url),
+        },
+    )
+
+async def invalid_credentials_handler(request: Request, exc: InvalidCredentials) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-credentials",
+            "title": "Invalid credentials",
+            "status": 401,
+            "detail": "Email o contraseña incorrectos.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def invalid_token_handler(request: Request, exc: InvalidTokenError) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-token",
+            "title": "Invalid token",
+            "status": 401,
+            "detail": str(exc) or "Token invalido o expirado.",
             "instance": str(request.url),
         },
     )

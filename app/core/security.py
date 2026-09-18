@@ -4,6 +4,7 @@ import jwt
 from datetime import timedelta, datetime
 from enum import Enum
 import hashlib
+from app.core.exceptions import InvalidTokenError
 
 from app.core.config import settings
 
@@ -21,12 +22,6 @@ def verify_password(password: str, hash: str):
 
 
 ### JWT:
-
-class InvalidTokenError(Exception):
-
-    """
-    Se usa como excepcion propia en casao de firma invalida, token expirado o un tipo diferente.
-    """
 
 class TokenType(str, Enum):
     access = "access"

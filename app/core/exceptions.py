@@ -4,3 +4,9 @@ class EmailAlreadyExists(Exception):
 
 class UsernameAlreadyExists(Exception):
     pass
+
+class InvalidCredentials(Exception):
+    pass
+
+class InvalidTokenError(Exception):
+    pass

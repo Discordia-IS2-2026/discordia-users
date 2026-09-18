@@ -40,5 +40,20 @@ class AuthSession(BaseModel):
     user: CreateUserResponse
     access_token: str
     refresh_token: str
-    expires_in: datetime
+    expires_in: int
 
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+class LogoutRequest(BaseModel):
+    refresh_token: str
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
+
+
+class RefreshResponse(BaseModel):
+    access_token: str
+    refresh_token: str
+    expires_in: int
