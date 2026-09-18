@@ -26,8 +26,9 @@ class User(Base, TimestampMixin):
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    role: Mapped[UserRole] = mapped_column(SqlEnum(UserRole, name="user_role", native_enum=True, values_callable=lambda e: [m.value for m in e]), nullable=False, server_default=UserRole.user.value)
-
+    role: Mapped[UserRole] = mapped_column(SqlEnum(UserRole, name="user_role", native_enum=True, values_callable=lambda e: [m.value for m in e]), nullable=False, default=UserRole.user ,server_default=UserRole.user.value)
+    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
+    password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(back_populates="user")
 
 class RefreshToken(Base, TimestampMixin):
     __tablename__ = "refresh_tokens"

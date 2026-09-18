@@ -1,13 +1,33 @@
 from fastapi import FastAPI
-from app.api.health import router
+from app.api.health import router_health
+from app.api.auth import router_auth
 app = FastAPI()
 import logging
 from app.core.logging import setup_logging
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists
+from app.core.exception_handler import email_already_exists_handler, validation_exception_handler, username_already_exists_handler
+from fastapi.exceptions import RequestValidationError
 
 setup_logging()
 logger = logging.getLogger(__name__)
 
-app.include_router(router)
+app.include_router(router_health)
+app.include_router(router_auth)
+
+app.add_exception_handler(
+    RequestValidationError,
+    validation_exception_handler,
+)
+
+app.add_exception_handler(
+    EmailAlreadyExists,
+    email_already_exists_handler,
+)
+
+app.add_exception_handler(
+    UsernameAlreadyExists,
+    username_already_exists_handler,
+)
 
 @app.get("/")
 def read_root():

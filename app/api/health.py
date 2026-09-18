@@ -1,19 +1,18 @@
 from fastapi import APIRouter, Response, status
-from sqlalchemy.orm import Session
 from app.db.session import check_db
 import logging
 
-router = APIRouter()
+router_health = APIRouter()
 
 logger = logging.getLogger(__name__)
 
-@router.get("/livez")
+@router_health.get("/livez")
 async def livez():
     logger.info("liveness_check")
     return {"status" : "ok"}
 
 
-@router.get("/readyz")
+@router_health.get("/readyz")
 async def readyz(response: Response):
     db = await check_db()
 
