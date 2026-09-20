@@ -10,3 +10,7 @@ class InvalidCredentials(Exception):
 
 class InvalidTokenError(Exception):
     pass
+
+
+class UserNotFound(Exception):
+    pass

@@ -57,3 +57,19 @@ class RefreshResponse(BaseModel):
     access_token: str
     refresh_token: str
     expires_in: int
+
+class UserProfileResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    email: str
+    role: UserRole
+    created_at: datetime
+    bio: str | None
+    avatar_url: str | None
+
+
+class UpdateUserRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    bio: str | None = Field(default=None, max_length=190)
+    avatar_url: str | None = Field(default=None, max_length=2048)

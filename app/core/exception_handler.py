@@ -1,7 +1,7 @@
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, UserNotFound
 from app.core.security import InvalidTokenError
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -72,6 +72,18 @@ async def invalid_token_handler(request: Request, exc: InvalidTokenError) -> JSO
             "title": "Invalid token",
             "status": 401,
             "detail": str(exc) or "Token invalido o expirado.",
+            "instance": str(request.url),
+        },
+    )
+
+async def user_not_found_handler(request: Request, exc: UserNotFound) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={
+            "type": "https://api.discordia.com/problems/user-not-found",
+            "title": "User not found",
+            "status": 404,
+            "detail": "El usuario no existe.",
             "instance": str(request.url),
         },
     )
