@@ -2,6 +2,7 @@ from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, PasswordResetTokenInvalid, TooManyPasswordResetRequests
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, UserNotFound
 from app.core.security import InvalidTokenError
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -104,6 +105,17 @@ async def too_many_password_reset_requests_handler(
             "title": "Too many password reset requests",
             "status": 429,
             "detail": "Se supero el limite de solicitudes de recuperacion de contraseña. Intenta de nuevo mas tarde.",
+        }
+    )
+
+async def user_not_found_handler(request: Request, exc: UserNotFound) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={
+            "type": "https://api.discordia.com/problems/user-not-found",
+            "title": "User not found",
+            "status": 404,
+            "detail": "El usuario no existe.",
             "instance": str(request.url),
         },
     )

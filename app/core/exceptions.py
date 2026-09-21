@@ -16,3 +16,5 @@ class PasswordResetTokenInvalid(Exception):
 
 class TooManyPasswordResetRequests(Exception):
     pass
+class UserNotFound(Exception):
+    pass
