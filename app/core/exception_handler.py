@@ -1,7 +1,7 @@
 from fastapi import Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, PasswordResetTokenInvalid, TooManyPasswordResetRequests
 from app.core.security import InvalidTokenError
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -72,6 +72,38 @@ async def invalid_token_handler(request: Request, exc: InvalidTokenError) -> JSO
             "title": "Invalid token",
             "status": 401,
             "detail": str(exc) or "Token invalido o expirado.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def password_reset_token_invalid_handler(
+    request: Request,
+    exc: PasswordResetTokenInvalid,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=410,
+        content={
+            "type": "https://api.discordia.com/problems/password-reset-token-invalid",
+            "title": "Password reset token invalid",
+            "status": 410,
+            "detail": "El token de recuperacion es invalido, expiro o ya fue utilizado.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def too_many_password_reset_requests_handler(
+    request: Request,
+    exc: TooManyPasswordResetRequests,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        content={
+            "type": "https://api.discordia.com/problems/too-many-password-reset-requests",
+            "title": "Too many password reset requests",
+            "status": 429,
+            "detail": "Se supero el limite de solicitudes de recuperacion de contraseña. Intenta de nuevo mas tarde.",
             "instance": str(request.url),
         },
     )

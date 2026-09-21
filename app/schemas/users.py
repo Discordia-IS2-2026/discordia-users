@@ -1,8 +1,8 @@
-from pydantic import BaseModel, Field, EmailStr, field_validator, ConfigDict
+from pydantic import BaseModel, Field, EmailStr, field_validator, model_validator, ConfigDict
 from datetime import datetime
-import re
 import uuid
 from app.models.models import UserRole
+from app.core.validators import validate_password_strength
 
 class CreateUserRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
@@ -12,20 +12,7 @@ class CreateUserRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def validator_pass(cls, password: str):
-            
-            if len(password) < 8:
-                raise ValueError("La contraseña debe tener al menos 8 caracteres")
-            
-            if not re.search(r"[A-Z]", password):
-                raise ValueError("La contraseña debe contener una mayuscula")
-
-            if not re.search(r"[a-z]", password):
-                raise ValueError("La contraseña debe contener una minuscula")
-
-            if not re.search(r"\d", password):
-                raise ValueError("La contraseña debe contener un numero")
-
-            return password
+            return validate_password_strength(password)
 
 class CreateUserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -57,3 +44,25 @@ class RefreshResponse(BaseModel):
     access_token: str
     refresh_token: str
     expires_in: int
+
+class MessageResponse(BaseModel):
+    message: str
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+    new_password_confirmation: str
+
+    @field_validator("new_password")
+    @classmethod
+    def validator_new_password(cls, new_password: str):
+            return validate_password_strength(new_password)
+
+    @model_validator(mode="after")
+    def validator_passwords_match(self):
+        if self.new_password != self.new_password_confirmation:
+            raise ValueError("Las contraseñas no coinciden")
+        return self

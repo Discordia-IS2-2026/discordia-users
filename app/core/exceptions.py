@@ -10,3 +10,9 @@ class InvalidCredentials(Exception):
 
 class InvalidTokenError(Exception):
     pass
+
+class PasswordResetTokenInvalid(Exception):
+    pass
+
+class TooManyPasswordResetRequests(Exception):
+    pass

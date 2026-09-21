@@ -13,6 +13,17 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = Field(validation_alias="ACCESS_TOKEN_EXPIRE_MINUTES")
     refresh_token_expire_days: int = Field(validation_alias="REFRESH_TOKEN_EXPIRE_DAYS")
     password_reset_token_expire_minutes: int = Field(validation_alias="PASSWORD_RESET_TOKEN_EXPIRE_MINUTES")
+    password_reset_max_requests: int = Field(default=3, validation_alias="PASSWORD_RESET_MAX_REQUESTS")
+    password_reset_window_minutes: int = Field(default=15, validation_alias="PASSWORD_RESET_WINDOW_MINUTES")
+
+    smtp_host: str = Field(validation_alias="SMTP_HOST")
+    smtp_port: int = Field(validation_alias="SMTP_PORT")
+    smtp_user: str = Field(validation_alias="SMTP_USER")
+    smtp_password: str = Field(validation_alias="SMTP_PASSWORD")
+    smtp_from_email: str = Field(validation_alias="SMTP_FROM_EMAIL")
+    frontend_base_url: str = Field(validation_alias="FRONTEND_BASE_URL")
+
+    redis_url: str = Field(validation_alias="REDIS_URL")
 
     db_user: str = Field(validation_alias="POSTGRES_USER")
     db_password: str = Field(validation_alias="POSTGRES_PASSWORD")

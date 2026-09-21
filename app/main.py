@@ -4,8 +4,8 @@ from app.api.auth import router_auth
 app = FastAPI()
 import logging
 from app.core.logging import setup_logging
-from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError
-from app.core.exception_handler import email_already_exists_handler, validation_exception_handler, username_already_exists_handler, invalid_credentials_handler, invalid_token_handler
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError, PasswordResetTokenInvalid, TooManyPasswordResetRequests
+from app.core.exception_handler import email_already_exists_handler, validation_exception_handler, username_already_exists_handler, invalid_credentials_handler, invalid_token_handler, password_reset_token_invalid_handler, too_many_password_reset_requests_handler
 from fastapi.exceptions import RequestValidationError
 
 setup_logging()
@@ -35,6 +35,10 @@ app.add_exception_handler(
 )
 
 app.add_exception_handler(InvalidTokenError, invalid_token_handler)
+
+app.add_exception_handler(PasswordResetTokenInvalid, password_reset_token_invalid_handler)
+
+app.add_exception_handler(TooManyPasswordResetRequests, too_many_password_reset_requests_handler)
 
 @app.get("/")
 def read_root():

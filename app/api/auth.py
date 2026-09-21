@@ -1,17 +1,20 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, or_, func
 from app.db.session import get_db
 from app.core.config import settings
 from app.core.dependencies import get_current_user_id
 import logging
-from datetime  import datetime, timezone
-from app.models.models import User, RefreshToken
-from app.schemas.users import CreateUserRequest, CreateUserResponse, AuthSession, LoginRequest, LogoutRequest, RefreshRequest, RefreshResponse
+import secrets
+from datetime  import datetime, timedelta, timezone
+from app.models.models import User, RefreshToken, PasswordResetToken
+from app.schemas.users import CreateUserRequest, CreateUserResponse, AuthSession, LoginRequest, LogoutRequest, RefreshRequest, RefreshResponse, ForgotPasswordRequest, ResetPasswordRequest, MessageResponse
 from app.core.security import verify_password, hash_password, create_access_token, create_refresh_token, decode_token, TokenType, hash_token
-from app.core.exceptions import  EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError
+from app.core.exceptions import  EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError, PasswordResetTokenInvalid, TooManyPasswordResetRequests
+from app.core.email import send_password_reset_email
+from app.core.redis_client import revoke_user_sessions
 
-logger = logging.getLogger("__name__")
+logger = logging.getLogger(__name__)
 
 router_auth = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -143,6 +146,89 @@ async def refresh(request: RefreshRequest, db: AsyncSession = Depends(get_db)):
     #Reutilizo el token, no lo roto hasta que no expire .
     return RefreshResponse(
         access_token=access_token,
-        refresh_token=request.refresh_token, 
+        refresh_token=request.refresh_token,
         expires_in=settings.access_token_expire_minutes * 60,
     )
+
+
+@router_auth.post("/password/forgot", status_code=202)
+async def forgot_password(
+    request: ForgotPasswordRequest,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+):
+    query = select(User).where(func.lower(User.email) == request.email.lower())
+    result = await db.execute(query)
+    user = result.scalars().first()
+
+    if user:
+        user_id = user.id
+        user_email = user.email
+
+        window_start = datetime.now(timezone.utc) - timedelta(minutes=settings.password_reset_window_minutes)
+        count_query = select(func.count()).select_from(PasswordResetToken).where(
+            PasswordResetToken.user_id == user_id,
+            PasswordResetToken.created_at >= window_start,
+        )
+        result = await db.execute(count_query)
+        requests_in_window = result.scalar_one()
+
+        if requests_in_window >= settings.password_reset_max_requests:
+            logger.warning(f"Limite de solicitudes de recuperacion de contraseña superado: user_id={user_id}")
+            raise TooManyPasswordResetRequests()
+
+        raw_token = secrets.token_urlsafe(32)
+        reset_token_db = PasswordResetToken(
+            user_id=user_id,
+            token_hash=hash_token(raw_token),
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.password_reset_token_expire_minutes),
+        )
+        db.add(reset_token_db)
+        await db.commit()
+
+        link = f"{settings.frontend_base_url}/reset-password?token={raw_token}"
+        background_tasks.add_task(send_password_reset_email, user_email, link)
+
+        logger.info(f"Solicitud de recuperacion de contraseña generada: user_id={user_id}")
+
+    return MessageResponse(
+        message="Si el correo esta registrado, vas a recibir un email con instrucciones para recuperar tu contraseña."
+    )
+
+
+@router_auth.post("/password/reset")
+async def reset_password(request: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
+    token_hash = hash_token(request.token)
+    query = select(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
+    result = await db.execute(query)
+    reset_token_db = result.scalars().first()
+
+    if not reset_token_db or not reset_token_db.is_valid:
+        logger.warning("Intento de reset de contraseña con token invalido, expirado o ya usado.")
+        raise PasswordResetTokenInvalid()
+
+    query_user = select(User).where(User.id == reset_token_db.user_id)
+    result = await db.execute(query_user)
+    user = result.scalars().first()
+    user_id = user.id
+
+    user.password_hash = hash_password(request.new_password)
+    reset_token_db.used_at = datetime.now(timezone.utc)
+
+    revoke_query = select(RefreshToken).where(
+        RefreshToken.user_id == user_id,
+        RefreshToken.revoked_at.is_(None),
+    )
+    result = await db.execute(revoke_query)
+    active_refresh_tokens = result.scalars().all()
+
+    for refresh_token_db in active_refresh_tokens:
+        refresh_token_db.revoked_at = datetime.now(timezone.utc)
+
+    await db.commit()
+    
+    await revoke_user_sessions(user_id)
+
+    logger.info(f"Contraseña actualizada exitosamente: user_id={user_id}")
+
+    return MessageResponse(message="Tu contraseña fue actualizada correctamente.")
