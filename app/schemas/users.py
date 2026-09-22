@@ -45,7 +45,6 @@ class RefreshResponse(BaseModel):
     refresh_token: str
     expires_in: int
 
-<<<<<<< HEAD
 class MessageResponse(BaseModel):
     message: str
 
@@ -67,7 +66,6 @@ class ResetPasswordRequest(BaseModel):
         if self.new_password != self.new_password_confirmation:
             raise ValueError("Las contraseñas no coinciden")
         return self
-=======
 class UserProfileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -83,4 +81,3 @@ class UpdateUserRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     bio: str | None = Field(default=None, max_length=190)
     avatar_url: str | None = Field(default=None, max_length=2048)
->>>>>>> feature/profile
