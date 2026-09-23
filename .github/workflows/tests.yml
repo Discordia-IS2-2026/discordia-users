@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Preparar .env para CI
+        run: cp .env.ci .env
+
+      - name: Construir y levantar la api (con Postgres y Redis)
+        run: docker compose up -d --build api
+
+      - name: Correr la suite de tests (gate de cobertura: 70%)
+        run: docker compose exec -T api pytest
+
+      - name: Logs de la api (si algo fallo)
+        if: failure()
+        run: docker compose logs api
+
+      - name: Bajar los servicios
+        if: always()
+        run: docker compose down -v
