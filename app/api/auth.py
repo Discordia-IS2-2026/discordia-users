@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 router_auth = APIRouter(prefix="/auth", tags=["Auth"])
 
-@router_auth.post("/register")
+@router_auth.post("/register", status_code=201)
 async def register(request: CreateUserRequest, db : AsyncSession = Depends(get_db)):
 
     query = select(User).where(or_(func.lower(User.email) == request.email.lower(), User.name == request.name))
@@ -27,7 +27,7 @@ async def register(request: CreateUserRequest, db : AsyncSession = Depends(get_d
     existiing_user = result.scalars().first()
 
     if existiing_user:
-        if existiing_user.email == request.email:
+        if existiing_user.email.lower() == request.email.lower():
             logger.warning(f"Intento de registro con email en uso: {request.email}")
             raise EmailAlreadyExists()
 

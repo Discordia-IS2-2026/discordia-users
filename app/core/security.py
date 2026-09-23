@@ -4,6 +4,7 @@ import jwt
 from datetime import timedelta, datetime
 from enum import Enum
 import hashlib
+import uuid
 from app.core.exceptions import InvalidTokenError
 
 from app.core.config import settings
@@ -33,8 +34,9 @@ def _create_token(user_id: str, role :str, token_type: TokenType, expires: timed
         "sub": user_id,
         "rol": role,
         "type": token_type.value,
-        "iat": int(now.timestamp()), 
-        "exp": int((now + expires).timestamp()), 
+        "iat": int(now.timestamp()),
+        "exp": int((now + expires).timestamp()),
+        "jti": str(uuid.uuid4()),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
