@@ -1,0 +1,52 @@
+from fastapi import FastAPI
+from app.api.health import router_health
+from app.api.auth import router_auth
+from app.api.users import router_users
+app = FastAPI()
+import logging
+from app.core.logging import setup_logging
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError, PasswordResetTokenInvalid, TooManyPasswordResetRequests
+from app.core.exception_handler import email_already_exists_handler, validation_exception_handler, username_already_exists_handler, invalid_credentials_handler, invalid_token_handler, password_reset_token_invalid_handler, too_many_password_reset_requests_handler
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError, UserNotFound
+from app.core.exception_handler import email_already_exists_handler, validation_exception_handler, username_already_exists_handler, invalid_credentials_handler, invalid_token_handler, user_not_found_handler
+from fastapi.exceptions import RequestValidationError
+
+setup_logging()
+logger = logging.getLogger(__name__)
+
+app.include_router(router_health)
+app.include_router(router_auth)
+app.include_router(router_users)
+
+app.add_exception_handler(
+    RequestValidationError,
+    validation_exception_handler,
+)
+
+app.add_exception_handler(
+    EmailAlreadyExists,
+    email_already_exists_handler,
+)
+
+app.add_exception_handler(
+    UsernameAlreadyExists,
+    username_already_exists_handler,
+)
+
+app.add_exception_handler(
+    InvalidCredentials,
+    invalid_credentials_handler,
+)
+
+app.add_exception_handler(InvalidTokenError, invalid_token_handler)
+
+app.add_exception_handler(PasswordResetTokenInvalid, password_reset_token_invalid_handler)
+
+app.add_exception_handler(TooManyPasswordResetRequests, too_many_password_reset_requests_handler)
+app.add_exception_handler(UserNotFound, user_not_found_handler)
+
+@app.get("/")
+def read_root():
+    logger.info("root_endpoint_called")
+
+    return {"hola":"root"}
