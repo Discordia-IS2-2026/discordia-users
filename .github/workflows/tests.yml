@@ -19,7 +19,7 @@ jobs:
       - name: Construir y levantar la api (con Postgres y Redis)
         run: docker compose up -d --build api
 
-      - name: Correr la suite de tests (gate de cobertura: 70%)
+      - name: Correr la suite de tests
         run: docker compose exec -T api pytest
 
       - name: Logs de la api (si algo fallo)
