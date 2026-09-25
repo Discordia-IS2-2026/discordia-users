@@ -1,14 +1,59 @@
-from fastapi import APIRouter, Depends
+import uuid
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.db.session import get_db
 from app.core.dependencies import get_current_user_id
 from app.models.models import User
-from app.schemas.users import UserProfileResponse, UpdateUserRequest
+from app.schemas.users import UserProfileResponse, UpdateUserRequest, PublicUserResponse
 from app.core.exceptions import UserNotFound
 
 router_users = APIRouter(prefix="/users", tags=["Users"])
+
+MAX_IDS_PER_REQUEST = 100
+
+
+def _invalid_ids(msg: str) -> RequestValidationError:
+    return RequestValidationError([{"type": "value_error", "loc": ("query", "ids"), "msg": msg}])
+
+
+def _parse_ids(raw_ids: str) -> list[uuid.UUID]:
+    parts = [part.strip() for part in raw_ids.split(",") if part.strip()]
+    if not parts:
+        raise _invalid_ids("El parametro 'ids' no puede estar vacio.")
+
+    try:
+        # dict.fromkeys deduplica preservando el orden
+        ids = list(dict.fromkeys(uuid.UUID(part) for part in parts))
+    except ValueError:
+        raise _invalid_ids("El parametro 'ids' debe ser una lista de UUIDs separados por coma.")
+
+    if len(ids) > MAX_IDS_PER_REQUEST:
+        raise _invalid_ids(f"Se pueden pedir como maximo {MAX_IDS_PER_REQUEST} usuarios por request.")
+
+    return ids
+
+
+@router_users.get("", response_model=list[PublicUserResponse])
+async def get_users_by_ids(
+    ids: str = Query(..., description="UUIDs separados por coma"),
+    current_user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Perfiles publicos (id, nombre, avatar) de varios usuarios.
+
+    Los ids inexistentes se omiten de la respuesta en lugar de devolver 404,
+    asi el cliente puede resolver autores de mensajes en una sola llamada.
+    """
+    user_ids = _parse_ids(ids)
+
+    result = await db.execute(select(User).where(User.id.in_(user_ids)))
+    users = result.scalars().all()
+
+    return [PublicUserResponse.model_validate(user) for user in users]
 
 
 @router_users.get("/me", response_model=UserProfileResponse)

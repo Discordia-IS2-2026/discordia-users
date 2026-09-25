@@ -77,6 +77,14 @@ class UserProfileResponse(BaseModel):
     avatar_url: str | None
 
 
+class PublicUserResponse(BaseModel):
+    """Perfil visible para otros usuarios: nunca incluye email ni rol."""
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    avatar_url: str | None
+
+
 class UpdateUserRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     bio: str | None = Field(default=None, max_length=190)
