@@ -1,0 +1,121 @@
+from fastapi import Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, PasswordResetTokenInvalid, TooManyPasswordResetRequests
+from app.core.exceptions import EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, UserNotFound
+from app.core.security import InvalidTokenError
+
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    first_error = exc.errors()[0]
+    detail = first_error.get("msg", "The request contains invalid data.")
+    detail = detail.removeprefix("Value error, ")
+
+    return JSONResponse(
+        status_code=400,
+        content={
+            "type": "https://api.discordia.com/problems/validation-error",
+            "title": "Validation error",
+            "status": 400,
+            "detail": detail,
+            "instance": str(request.url),
+        },
+    )
+
+async def email_already_exists_handler(
+    request: Request,
+    exc: EmailAlreadyExists,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/email-already-exists",
+            "title": "Email already exists",
+            "status": 409,
+            "detail": "The email is already registered.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def username_already_exists_handler(
+    request: Request,
+    exc: UsernameAlreadyExists,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/email-already-exists",
+            "title": "username already exists",
+            "status": 409,
+            "detail": "The username is already registered.",
+            "instance": str(request.url),
+        },
+    )
+
+async def invalid_credentials_handler(request: Request, exc: InvalidCredentials) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-credentials",
+            "title": "Invalid credentials",
+            "status": 401,
+            "detail": "Email o contraseña incorrectos.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def invalid_token_handler(request: Request, exc: InvalidTokenError) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-token",
+            "title": "Invalid token",
+            "status": 401,
+            "detail": str(exc) or "Token invalido o expirado.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def password_reset_token_invalid_handler(
+    request: Request,
+    exc: PasswordResetTokenInvalid,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=410,
+        content={
+            "type": "https://api.discordia.com/problems/password-reset-token-invalid",
+            "title": "Password reset token invalid",
+            "status": 410,
+            "detail": "El token de recuperacion es invalido, expiro o ya fue utilizado.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def too_many_password_reset_requests_handler(
+    request: Request,
+    exc: TooManyPasswordResetRequests,
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        content={
+            "type": "https://api.discordia.com/problems/too-many-password-reset-requests",
+            "title": "Too many password reset requests",
+            "status": 429,
+            "detail": "Se supero el limite de solicitudes de recuperacion de contraseña. Intenta de nuevo mas tarde.",
+        }
+    )
+
+async def user_not_found_handler(request: Request, exc: UserNotFound) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={
+            "type": "https://api.discordia.com/problems/user-not-found",
+            "title": "User not found",
+            "status": 404,
+            "detail": "El usuario no existe.",
+            "instance": str(request.url),
+        },
+    )

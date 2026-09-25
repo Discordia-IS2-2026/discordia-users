@@ -1,0 +1,30 @@
+from datetime import datetime, timezone
+
+from redis.asyncio import Redis
+
+from app.core.config import settings
+
+redis_client: Redis = Redis.from_url(settings.redis_url, decode_responses=True)
+
+
+def _password_revoked_key(user_id: str) -> str:
+    return f"password_revoked:{user_id}"
+
+
+async def revoke_user_sessions(user_id: str) -> None:
+    """Invalida, desde este momento, cualquier access token de este usuario
+    que ya este circulando (ej. tras un reset de contraseña). Se guarda por
+    lo que le queda de vida a un access token: pasado ese plazo, cualquier
+    token emitido antes ya habria expirado solo.
+    """
+    now = int(datetime.now(timezone.utc).timestamp())
+    ttl_seconds = settings.access_token_expire_minutes * 60
+    await redis_client.set(_password_revoked_key(str(user_id)), now, ex=ttl_seconds)
+
+
+async def is_session_revoked(user_id: str, issued_at: int) -> bool:
+    revoked_at = await redis_client.get(_password_revoked_key(str(user_id)))
+    if revoked_at is None:
+        return False
+
+    return issued_at < int(revoked_at)
