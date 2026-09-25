@@ -46,7 +46,7 @@ def create_access_token(user_id: int, role: str):
 
 def create_refresh_token(user_id: int, role: str):
 
-    return _create_token(str(user_id), role, TokenType.refresh, timedelta(minutes=settings.refresh_token_expire_days))
+    return _create_token(str(user_id), role, TokenType.refresh, timedelta(days=settings.refresh_token_expire_days))
 
 def decode_token(token: str, expected_type: TokenType):
     """Valida firma + expiracion + que `type` sea el esperado.
