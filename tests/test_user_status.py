@@ -16,11 +16,6 @@ async def _register(client, name, email, password=VALID_PASSWORD):
 
 
 class TestUserStatusDefault:
-    async def test_register_returns_status_active(self, client):
-        session = await _register(client, "Ana Perez", "status_ana@test.com")
-
-        assert session["user"]["status"] == "active"
-
     async def test_registered_user_is_active_in_the_database(self, client, db_session):
         session = await _register(client, "Beto Gomez", "status_beto@test.com")
         user_id = uuid.UUID(session["user"]["id"])

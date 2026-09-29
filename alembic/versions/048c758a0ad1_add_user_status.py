@@ -47,10 +47,23 @@ def upgrade() -> None:
         ["id"],
         ondelete="SET NULL",
     )
+    # Para que GET /admin/users?status=suspended no de un seq scan sobre toda la tabla de usuarios.
+    
+    # Es PARCIAL (WHERE status = 'suspended') y no un indice comun porque la mayoria de los listados se piden sin filtro de
+    # status, y un indice completo obligaria a mantener entradas para los usuarios activos, que son mayoría. Con el predicado, el indice solo guarda las filas suspendidas.
+    
+    # La columna indexada es 'id' y no 'status'. El listado devuelve los ids para armar la fila en la tabla del backoffice, asi que el indice parcial resuelve directamente WHERE status = 'suspended' con su id.
+    op.create_index(
+        "ix_users_suspended",
+        "users",
+        ["id"],
+        postgresql_where=sa.text("status = 'suspended'"),
+    )
 
 
 def downgrade() -> None:
     """Downgrade schema."""
+    op.drop_index("ix_users_suspended", table_name="users")
     op.drop_constraint("fk_users_suspended_by", "users", type_="foreignkey")
     op.drop_column("users", "suspended_reason")
     op.drop_column("users", "suspended_by")
