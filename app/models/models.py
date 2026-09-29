@@ -17,6 +17,11 @@ class UserRole(str, enum.Enum):
     staff = "staff"
 
 
+class UserStatus(str, enum.Enum):
+    active = "active"
+    suspended = "suspended"
+
+
 class TimestampMixin:
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -53,6 +58,27 @@ class User(Base, TimestampMixin):
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
         back_populates="user"
     )
+    # campos para la suspensión:
+    status: Mapped[UserStatus] = mapped_column(
+        SqlEnum(
+            UserStatus,
+            name="user_status",
+            native_enum=True,
+            values_callable=lambda e: [m.value for m in e],
+        ),
+        nullable=False,
+        default=UserStatus.active,
+        server_default=UserStatus.active.value,
+    )
+    suspended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    suspended_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,  # es SET NULL y no CASCADE para que si se borra el staff quede registro igual
+    )
+    suspended_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
 
 class RefreshToken(Base, TimestampMixin):

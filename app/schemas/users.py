@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field, EmailStr, field_validator, model_validator, ConfigDict
 from datetime import datetime
 import uuid
-from app.models.models import UserRole
+from app.models.models import UserRole, UserStatus
 from app.core.validators import validate_password_strength
 
 class CreateUserRequest(BaseModel):
@@ -11,7 +11,7 @@ class CreateUserRequest(BaseModel):
 
     @field_validator("password")
     @classmethod
-    def validator_pass(cls, password: str):
+    def validator_password(cls, password: str):
             return validate_password_strength(password)
 
 class CreateUserResponse(BaseModel):
@@ -20,6 +20,7 @@ class CreateUserResponse(BaseModel):
     id: uuid.UUID
     email: str
     role: UserRole
+    status: UserStatus
     created_at: datetime
 
 class AuthSession(BaseModel):
