@@ -1,3 +1,9 @@
+import uuid
+
+from sqlalchemy import select
+
+from app.models.models import User
+
 VALID_PASSWORD = "Abcdefg1"
 
 
@@ -42,3 +48,32 @@ class TestLoginFailure:
         assert unknown_email_response.status_code == 401
         #no debe filtrarse cual campo estaba mal.
         assert wrong_password_response.json() == unknown_email_response.json()
+
+
+class TestLoginCuentaSuspendida:
+    async def test_suspended_account_cannot_login(self, client, db_session):
+        """CA1: una cuenta suspendida no puede iniciar sesión."""
+        user = await _register(client, "Suspendida Login", "login_suspended@test.com")
+
+        fila = (
+            (
+                await db_session.execute(
+                    select(User).where(
+                        User.id == uuid.UUID(user["user"]["id"])
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        fila.status = "suspended"
+        await db_session.commit()
+
+        response = await client.post(
+            "/auth/login",
+            json={"email": "login_suspended@test.com", "password": VALID_PASSWORD},
+        )
+
+        assert response.status_code == 403
+        body = response.json()
+        assert body["type"] == "https://api.discordia.com/problems/account-suspended"
