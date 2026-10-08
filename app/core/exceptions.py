@@ -18,3 +18,7 @@ class TooManyPasswordResetRequests(Exception):
     pass
 class UserNotFound(Exception):
     pass
+
+class StaffOnlyError(Exception):
+    """El token es valido pero su rol no es staff."""
+    pass
