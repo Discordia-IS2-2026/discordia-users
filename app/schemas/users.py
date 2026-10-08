@@ -126,3 +126,17 @@ class AdminUsersPage(BaseModel):
     data: list[AdminUserResponse]
     nextCursor: str | None
     total: int
+
+
+class SuspendUserRequest(BaseModel):
+    """Motivo de la suspensión: obligatorio y con trazabilidad."""
+
+    reason: str = Field(min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def validator_reason(cls, reason: str) -> str:
+        stripped = reason.strip()
+        if not stripped:
+            raise ValueError("El motivo no puede estar vacío.")
+        return stripped
