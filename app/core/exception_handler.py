@@ -18,6 +18,7 @@ from app.core.exceptions import (
     SelfSuspensionError,
     TargetIsStaffError,
     AlreadySuspendedError,
+    NotSuspendedError,
 )
 from app.core.security import InvalidTokenError
 
@@ -215,6 +216,21 @@ async def already_suspended_handler(
             "title": "Conflict",
             "status": 409,
             "detail": "La cuenta ya está suspendida.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def not_suspended_handler(
+    request: Request, exc: NotSuspendedError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/not-suspended",
+            "title": "Conflict",
+            "status": 409,
+            "detail": "La cuenta no está suspendida.",
             "instance": str(request.url),
         },
     )

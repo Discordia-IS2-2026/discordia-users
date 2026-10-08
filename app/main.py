@@ -35,6 +35,7 @@ from app.core.exceptions import (
     SelfSuspensionError,
     TargetIsStaffError,
     AlreadySuspendedError,
+    NotSuspendedError,
 )
 from app.core.exception_handler import (
     email_already_exists_handler,
@@ -48,6 +49,7 @@ from app.core.exception_handler import (
     self_suspension_handler,
     target_is_staff_handler,
     already_suspended_handler,
+    not_suspended_handler,
 )
 from fastapi.exceptions import RequestValidationError
 
@@ -94,6 +96,7 @@ app.add_exception_handler(AccountSuspended, account_suspended_handler)
 app.add_exception_handler(SelfSuspensionError, self_suspension_handler)
 app.add_exception_handler(TargetIsStaffError, target_is_staff_handler)
 app.add_exception_handler(AlreadySuspendedError, already_suspended_handler)
+app.add_exception_handler(NotSuspendedError, not_suspended_handler)
 
 
 @app.get("/")

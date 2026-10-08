@@ -38,3 +38,7 @@ class TargetIsStaffError(Exception):
 class AlreadySuspendedError(Exception):
     """La cuenta ya estaba suspendida."""
     pass
+
+class NotSuspendedError(Exception):
+    """No se puede reactivar una cuenta que no esta suspendida."""
+    pass
