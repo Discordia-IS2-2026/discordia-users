@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.dependencies import get_current_staff_id
 from app.core.exceptions import (
     AlreadySuspendedError,
+    NotSuspendedError,
     SelfSuspensionError,
     TargetIsStaffError,
     UserNotFound,
@@ -180,5 +181,40 @@ async def suspend_user(
         f"Cuenta suspendida: staff_id={staff_id} user_id={target.id} "
         f"reason={request.reason!r}"
     )
+
+    return AdminUserResponse.model_validate(target)
+
+
+@router_admin.post("/users/{user_id}/reactivate", response_model=AdminUserResponse)
+async def reactivate_user(
+    user_id: uuid.UUID,
+    staff_id: str = Depends(get_current_staff_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Reactiva una cuenta suspendida (CA1 del ticket de reactivación).
+
+    Solo revierte el estado de la cuenta y limpia la trazabilidad de la
+    suspensión. No toca las sesiones: los refresh tokens del usuario quedaron
+    revocados al suspenderse, así que vuelve a iniciar sesión para obtener un
+    par nuevo. Como el perfil público se sirve filtrando por status active, la
+    cuenta vuelve a ser visible automáticamente.
+    """
+    result = await db.execute(select(User).where(User.id == user_id))
+    target = result.scalars().first()
+
+    if not target:
+        raise UserNotFound()
+    if target.status != UserStatus.suspended:
+        raise NotSuspendedError()
+
+    target.status = UserStatus.active
+    target.suspended_at = None
+    target.suspended_by = None
+    target.suspended_reason = None
+
+    await db.commit()
+    await db.refresh(target)
+
+    logger.info(f"Cuenta reactivada: staff_id={staff_id} user_id={target.id}")
 
     return AdminUserResponse.model_validate(target)
