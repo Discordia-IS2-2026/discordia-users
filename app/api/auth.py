@@ -7,10 +7,10 @@ from app.core.dependencies import get_current_user_id
 import logging
 import secrets
 from datetime  import datetime, timedelta, timezone
-from app.models.models import User, RefreshToken, PasswordResetToken
+from app.models.models import User, RefreshToken, PasswordResetToken, UserStatus
 from app.schemas.users import CreateUserRequest, CreateUserResponse, AuthSession, LoginRequest, LogoutRequest, RefreshRequest, RefreshResponse, ForgotPasswordRequest, ResetPasswordRequest, MessageResponse
 from app.core.security import verify_password, hash_password, create_access_token, create_refresh_token, decode_token, TokenType, hash_token
-from app.core.exceptions import  EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError, PasswordResetTokenInvalid, TooManyPasswordResetRequests
+from app.core.exceptions import  EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError, PasswordResetTokenInvalid, TooManyPasswordResetRequests, AccountSuspended
 from app.core.email import send_password_reset_email
 from app.core.redis_client import revoke_user_sessions
 
@@ -81,6 +81,9 @@ async def register(request: LoginRequest, db : AsyncSession = Depends(get_db)):
         logger.warning(f"Intento de login fallido para: {request.email}")
         raise InvalidCredentials()
 
+    if user.status == UserStatus.suspended:
+        logger.warning(f"Login rechazado: cuenta suspendida para {request.email}")
+        raise AccountSuspended()
 
     access_token = create_access_token(user.id, user.role)
     refresh_token = create_refresh_token(user.id, user.role)
@@ -138,6 +141,15 @@ async def refresh(request: RefreshRequest, db: AsyncSession = Depends(get_db)):
 
     if not refresh_token_db or not refresh_token_db.is_valid:
         raise InvalidTokenError("El refresh token es invalido o ya fue revocado.")
+
+    # Aunque el token tenga validez, una cuenta suspendida no puede obtener nuevos access tokens.
+    user_result = await db.execute(select(User).where(User.id == refresh_token_db.user_id))
+    user = user_result.scalars().first()
+    if not user:
+        raise InvalidTokenError("El refresh token es invalido o ya fue revocado.")
+    if user.status == UserStatus.suspended:
+        logger.warning(f"Refresh rechazado: cuenta suspendida id={payload['sub']}")
+        raise AccountSuspended()
 
     access_token = create_access_token(payload["sub"], payload["rol"])
 

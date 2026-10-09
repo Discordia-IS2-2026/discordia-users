@@ -14,6 +14,10 @@ from app.core.exceptions import (
     InvalidCredentials,
     UserNotFound,
     StaffOnlyError,
+    AccountSuspended,
+    SelfSuspensionError,
+    TargetIsStaffError,
+    AlreadySuspendedError,
 )
 from app.core.security import InvalidTokenError
 
@@ -151,6 +155,66 @@ async def staff_only_handler(request: Request, exc: StaffOnlyError) -> JSONRespo
             "title": "Forbidden",
             "status": 403,
             "detail": "Se requiere rol de staff.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def account_suspended_handler(
+    request: Request, exc: AccountSuspended
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=403,
+        content={
+            "type": "https://api.discordia.com/problems/account-suspended",
+            "title": "Forbidden",
+            "status": 403,
+            "detail": "Tu cuenta está suspendida. Comunicate con el staff de la plataforma.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def self_suspension_handler(
+    request: Request, exc: SelfSuspensionError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=403,
+        content={
+            "type": "https://api.discordia.com/problems/self-suspension",
+            "title": "Forbidden",
+            "status": 403,
+            "detail": "No podés suspender tu propia cuenta.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def target_is_staff_handler(
+    request: Request, exc: TargetIsStaffError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=403,
+        content={
+            "type": "https://api.discordia.com/problems/target-is-staff",
+            "title": "Forbidden",
+            "status": 403,
+            "detail": "No se puede suspender a una cuenta con rol staff.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def already_suspended_handler(
+    request: Request, exc: AlreadySuspendedError
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/already-suspended",
+            "title": "Conflict",
+            "status": 409,
+            "detail": "La cuenta ya está suspendida.",
             "instance": str(request.url),
         },
     )

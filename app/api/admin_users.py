@@ -2,7 +2,7 @@ import base64
 import json
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.exceptions import RequestValidationError
@@ -10,9 +10,16 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_current_staff_id
+from app.core.exceptions import (
+    AlreadySuspendedError,
+    SelfSuspensionError,
+    TargetIsStaffError,
+    UserNotFound,
+)
+from app.core.redis_client import revoke_user_sessions
 from app.db.session import get_db
-from app.models.models import User, UserStatus
-from app.schemas.users import AdminUserResponse, AdminUsersPage
+from app.models.models import RefreshToken, User, UserRole, UserStatus
+from app.schemas.users import AdminUserResponse, AdminUsersPage, SuspendUserRequest
 
 logger = logging.getLogger(__name__)
 
@@ -119,3 +126,59 @@ async def list_users(
         nextCursor=next_cursor,
         total=total,
     )
+
+
+@router_admin.post("/users/{user_id}/suspend", response_model=AdminUserResponse)
+async def suspend_user(
+    user_id: uuid.UUID,
+    request: SuspendUserRequest,
+    staff_id: str = Depends(get_current_staff_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Suspende una cuenta a nivel plataforma (CA1/CA2 del ticket de suspensión).
+
+    Además de marcar la fila, revoca todos los refresh tokens activos del
+    usuario y escribe la marca de revocacion en Redis: cualquier access token
+    ya emitido pasa a ser invalido en la proxima request (el Gateway lo chequea
+    con checkRevocation) y el refresh falla, asi la sesion activa se corta.
+    """
+    if user_id == uuid.UUID(staff_id):
+        raise SelfSuspensionError()
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    target = result.scalars().first()
+
+    if not target:
+        raise UserNotFound()
+    if target.role == UserRole.staff:
+        raise TargetIsStaffError()
+    if target.status == UserStatus.suspended:
+        raise AlreadySuspendedError()
+
+    now = datetime.now(timezone.utc)
+
+    target.status = UserStatus.suspended
+    target.suspended_at = now
+    target.suspended_by = uuid.UUID(staff_id)
+    target.suspended_reason = request.reason
+
+    result = await db.execute(
+        select(RefreshToken).where(
+            RefreshToken.user_id == target.id,
+            RefreshToken.revoked_at.is_(None),
+        )
+    )
+    for refresh_token_db in result.scalars().all():
+        refresh_token_db.revoked_at = now
+
+    await db.commit()
+    await db.refresh(target)
+
+    await revoke_user_sessions(str(target.id))
+
+    logger.info(
+        f"Cuenta suspendida: staff_id={staff_id} user_id={target.id} "
+        f"reason={request.reason!r}"
+    )
+
+    return AdminUserResponse.model_validate(target)

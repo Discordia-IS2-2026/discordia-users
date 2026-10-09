@@ -31,6 +31,10 @@ from app.core.exceptions import (
     InvalidTokenError,
     UserNotFound,
     StaffOnlyError,
+    AccountSuspended,
+    SelfSuspensionError,
+    TargetIsStaffError,
+    AlreadySuspendedError,
 )
 from app.core.exception_handler import (
     email_already_exists_handler,
@@ -40,6 +44,10 @@ from app.core.exception_handler import (
     invalid_token_handler,
     user_not_found_handler,
     staff_only_handler,
+    account_suspended_handler,
+    self_suspension_handler,
+    target_is_staff_handler,
+    already_suspended_handler,
 )
 from fastapi.exceptions import RequestValidationError
 
@@ -82,6 +90,10 @@ app.add_exception_handler(
 )
 app.add_exception_handler(UserNotFound, user_not_found_handler)
 app.add_exception_handler(StaffOnlyError, staff_only_handler)
+app.add_exception_handler(AccountSuspended, account_suspended_handler)
+app.add_exception_handler(SelfSuspensionError, self_suspension_handler)
+app.add_exception_handler(TargetIsStaffError, target_is_staff_handler)
+app.add_exception_handler(AlreadySuspendedError, already_suspended_handler)
 
 
 @app.get("/")

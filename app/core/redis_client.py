@@ -27,4 +27,8 @@ async def is_session_revoked(user_id: str, issued_at: int) -> bool:
     if revoked_at is None:
         return False
 
-    return issued_at < int(revoked_at)
+    # Se usa <= a proposito: el "iat" de un JWT tiene granularidad de segundos,
+    # asi que un token emitido en el mismo segundo que la revocacion quedaria
+    # ambiguo. Tratarlo como revocado es lo seguro (una sesion recien abierta
+    # justo al suspender no debe sobrevivir).
+    return issued_at <= int(revoked_at)
