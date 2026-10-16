@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 
 from redis.asyncio import Redis
@@ -5,6 +6,17 @@ from redis.asyncio import Redis
 from app.core.config import settings
 
 redis_client: Redis = Redis.from_url(settings.redis_url, decode_responses=True)
+
+REDIS_PING_TIMEOUT_SECONDS = 2
+
+
+async def check_redis() -> bool:
+    """Usado por /readyz. Un PING con timeout corto para ver si Redis responde."""
+    try:
+        await asyncio.wait_for(redis_client.ping(), timeout=REDIS_PING_TIMEOUT_SECONDS)
+        return True
+    except Exception:
+        return False
 
 
 def _password_revoked_key(user_id: str) -> str:
