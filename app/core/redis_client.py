@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 
 from redis.asyncio import Redis
@@ -5,6 +6,17 @@ from redis.asyncio import Redis
 from app.core.config import settings
 
 redis_client: Redis = Redis.from_url(settings.redis_url, decode_responses=True)
+
+REDIS_PING_TIMEOUT_SECONDS = 2
+
+
+async def check_redis() -> bool:
+    """Usado por /readyz. Un PING con timeout corto para ver si Redis responde."""
+    try:
+        await asyncio.wait_for(redis_client.ping(), timeout=REDIS_PING_TIMEOUT_SECONDS)
+        return True
+    except Exception:
+        return False
 
 
 def _password_revoked_key(user_id: str) -> str:
@@ -27,4 +39,8 @@ async def is_session_revoked(user_id: str, issued_at: int) -> bool:
     if revoked_at is None:
         return False
 
-    return issued_at < int(revoked_at)
+    # Se usa <= a proposito: el "iat" de un JWT tiene granularidad de segundos,
+    # asi que un token emitido en el mismo segundo que la revocacion quedaria
+    # ambiguo. Tratarlo como revocado es lo seguro (una sesion recien abierta
+    # justo al suspender no debe sobrevivir).
+    return issued_at <= int(revoked_at)

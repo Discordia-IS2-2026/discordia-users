@@ -18,3 +18,27 @@ class TooManyPasswordResetRequests(Exception):
     pass
 class UserNotFound(Exception):
     pass
+
+class StaffOnlyError(Exception):
+    """El token es valido pero su rol no es staff."""
+    pass
+
+class AccountSuspended(Exception):
+    """El usuario existe pero su cuenta esta suspendida."""
+    pass
+
+class SelfSuspensionError(Exception):
+    """Un staff no puede suspender su propia cuenta."""
+    pass
+
+class TargetIsStaffError(Exception):
+    """No se puede suspender a una cuenta con rol staff."""
+    pass
+
+class AlreadySuspendedError(Exception):
+    """La cuenta ya estaba suspendida."""
+    pass
+
+class NotSuspendedError(Exception):
+    """No se puede reactivar una cuenta que no esta suspendida."""
+    pass

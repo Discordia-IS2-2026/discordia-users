@@ -1,5 +1,9 @@
 import uuid
 
+from sqlalchemy import select
+
+from app.models.models import User
+
 VALID_PASSWORD = "Abcdefg1"
 
 
@@ -100,3 +104,31 @@ class TestGetUsersByIds:
 
         assert response.status_code == 200
         assert response.json()["email"] == "lookup_me@test.com"
+
+    async def test_un_usuario_suspendido_no_expone_su_perfil(self, client, db_session):
+        """CA1: el perfil público de un suspendido deja de estar disponible."""
+        observador = await _register(client, "Observador", "look_obs@test.com")
+        suspendido = await _register(client, "Suspendido", "look_susp@test.com")
+
+        fila = (
+            (
+                await db_session.execute(
+                    select(User).where(
+                        User.id == uuid.UUID(suspendido["user"]["id"])
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        fila.status = "suspended"
+        await db_session.commit()
+
+        response = await client.get(
+            "/users",
+            headers=_auth(observador),
+            params={"ids": suspendido["user"]["id"]},
+        )
+
+        assert response.status_code == 200
+        assert response.json() == []

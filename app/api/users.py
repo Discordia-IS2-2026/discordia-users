@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.db.session import get_db
 from app.core.dependencies import get_current_user_id
-from app.models.models import User
+from app.models.models import User, UserStatus
 from app.schemas.users import UserProfileResponse, UpdateUserRequest, PublicUserResponse
 from app.core.exceptions import UserNotFound
 
@@ -45,12 +45,18 @@ async def get_users_by_ids(
 ):
     """Perfiles publicos (id, nombre, avatar) de varios usuarios.
 
-    Los ids inexistentes se omiten de la respuesta en lugar de devolver 404,
-    asi el cliente puede resolver autores de mensajes en una sola llamada.
+    Los ids inexistentes o de cuentas suspendidas se omiten de la respuesta en
+    lugar de devolver 404, asi el cliente puede resolver autores de mensajes
+    en una sola llamada.
     """
     user_ids = _parse_ids(ids)
 
-    result = await db.execute(select(User).where(User.id.in_(user_ids)))
+    result = await db.execute(
+        select(User).where(
+            User.id.in_(user_ids),
+            User.status == UserStatus.active,
+        )
+    )
     users = result.scalars().all()
 
     return [PublicUserResponse.model_validate(user) for user in users]
