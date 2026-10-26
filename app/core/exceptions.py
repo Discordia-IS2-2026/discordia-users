@@ -20,7 +20,7 @@ class UserNotFound(Exception):
     pass
 
 class ProfileUnavailable(Exception):
-    """El perfil publico no existe o la cuenta no esta disponible."""
+    """El perfil publico no existe o la cuenta no esta disponible (CA3)."""
     pass
 
 class StaffOnlyError(Exception):

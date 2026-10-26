@@ -105,7 +105,10 @@ class PublicUserResponse(BaseModel):
 
 
 class PublicUserProfileResponse(BaseModel):
-    """Perfil publico individual (CA1): solo nombre, foto y descripcion."""
+    """Perfil publico individual (CA1/CA2): solo nombre, foto y descripcion.
+
+    No incluye email, rol, estado ni mensajes directos.
+    """
 
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID

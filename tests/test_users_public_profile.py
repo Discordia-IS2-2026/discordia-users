@@ -51,6 +51,29 @@ class TestPublicProfile:
             "avatar_url": "https://media.discordia.test/beto.png",
             "bio": "Descripcion publica",
         }
+        # CA2: el contrato publico no tiene campos privados ni de mensajeria.
+        assert set(response.json()) == {"id", "name", "avatar_url", "bio"}
+
+    async def test_does_not_expose_email_or_private_fields(self, client):
+        ana = await _register(client, "Ana", "privacy_ana@test.com")
+        beto = await _register(client, "Beto Privado", "privacy_beto@test.com")
+
+        response = await client.get(
+            f"/users/{beto['user']['id']}",
+            headers=_auth(ana),
+        )
+
+        assert response.status_code == 200
+        body = response.json()
+        assert "email" not in body
+        assert "role" not in body
+        assert "status" not in body
+        assert "created_at" not in body
+        # CA2: no se exponen mensajes directos ni conversaciones.
+        assert "messages" not in body
+        assert "direct_messages" not in body
+        assert "conversations" not in body
+        assert beto["user"]["email"] not in str(body)
 
     async def test_unknown_user_returns_profile_unavailable(self, client):
         ana = await _register(client, "Ana", "public_unknown@test.com")
@@ -87,6 +110,10 @@ class TestPublicProfile:
 
         assert response.status_code == 404
         assert response.json()["type"].endswith("/profile-unavailable")
+        assert response.json()["detail"] == "El perfil no está disponible."
+        # CA3: el cuerpo de error no filtra ningun dato del perfil suspendido.
+        assert "email" not in response.text
+        assert suspendido["user"]["email"] not in response.text
 
     async def test_invalid_uuid_returns_400(self, client):
         ana = await _register(client, "Ana", "public_invalid@test.com")
