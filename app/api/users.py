@@ -8,8 +8,13 @@ from sqlalchemy import select
 from app.db.session import get_db
 from app.core.dependencies import get_current_user_id
 from app.models.models import User, UserStatus
-from app.schemas.users import UserProfileResponse, UpdateUserRequest, PublicUserResponse
-from app.core.exceptions import UserNotFound
+from app.schemas.users import (
+    UserProfileResponse,
+    UpdateUserRequest,
+    PublicUserResponse,
+    PublicUserProfileResponse,
+)
+from app.core.exceptions import ProfileUnavailable, UserNotFound
 
 router_users = APIRouter(prefix="/users", tags=["Users"])
 
@@ -98,3 +103,30 @@ async def update_me(
     await db.refresh(user)
 
     return UserProfileResponse.model_validate(user)
+
+
+@router_users.get("/{user_id}", response_model=PublicUserProfileResponse)
+async def get_public_profile(
+    user_id: uuid.UUID,
+    current_user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Perfil publico de otro usuario (CA1).
+
+    Devuelve unicamente nombre, foto y descripcion: nunca email ni mensajes
+    directos (CA2). Las cuentas inexistentes o no disponibles, incluidas las
+    suspendidas, responden 404 para no exponer datos privados ni el estado
+    interno de la cuenta (CA3).
+    """
+    result = await db.execute(
+        select(User).where(
+            User.id == user_id,
+            User.status == UserStatus.active,
+        )
+    )
+    user = result.scalars().first()
+
+    if not user:
+        raise ProfileUnavailable()
+
+    return PublicUserProfileResponse.model_validate(user)

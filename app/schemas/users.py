@@ -104,6 +104,19 @@ class PublicUserResponse(BaseModel):
     avatar_url: str | None
 
 
+class PublicUserProfileResponse(BaseModel):
+    """Perfil publico individual (CA1/CA2): solo nombre, foto y descripcion.
+
+    No incluye email, rol, estado ni mensajes directos.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    name: str
+    avatar_url: str | None
+    bio: str | None
+
+
 class UpdateUserRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     bio: str | None = Field(default=None, max_length=190)
