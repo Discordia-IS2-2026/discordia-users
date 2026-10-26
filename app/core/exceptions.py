@@ -19,6 +19,10 @@ class TooManyPasswordResetRequests(Exception):
 class UserNotFound(Exception):
     pass
 
+class ProfileUnavailable(Exception):
+    """El perfil publico no existe o la cuenta no esta disponible."""
+    pass
+
 class StaffOnlyError(Exception):
     """El token es valido pero su rol no es staff."""
     pass

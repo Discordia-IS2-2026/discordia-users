@@ -13,6 +13,7 @@ from app.core.exceptions import (
     UsernameAlreadyExists,
     InvalidCredentials,
     UserNotFound,
+    ProfileUnavailable,
     StaffOnlyError,
     AccountSuspended,
     SelfSuspensionError,
@@ -143,6 +144,21 @@ async def user_not_found_handler(request: Request, exc: UserNotFound) -> JSONRes
             "title": "User not found",
             "status": 404,
             "detail": "El usuario no existe.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def profile_unavailable_handler(
+    request: Request, exc: ProfileUnavailable
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={
+            "type": "https://api.discordia.com/problems/profile-unavailable",
+            "title": "Profile unavailable",
+            "status": 404,
+            "detail": "El perfil no está disponible.",
             "instance": str(request.url),
         },
     )

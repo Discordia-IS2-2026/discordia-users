@@ -30,6 +30,7 @@ from app.core.exceptions import (
     InvalidCredentials,
     InvalidTokenError,
     UserNotFound,
+    ProfileUnavailable,
     StaffOnlyError,
     AccountSuspended,
     SelfSuspensionError,
@@ -44,6 +45,7 @@ from app.core.exception_handler import (
     invalid_credentials_handler,
     invalid_token_handler,
     user_not_found_handler,
+    profile_unavailable_handler,
     staff_only_handler,
     account_suspended_handler,
     self_suspension_handler,
@@ -91,6 +93,7 @@ app.add_exception_handler(
     TooManyPasswordResetRequests, too_many_password_reset_requests_handler
 )
 app.add_exception_handler(UserNotFound, user_not_found_handler)
+app.add_exception_handler(ProfileUnavailable, profile_unavailable_handler)
 app.add_exception_handler(StaffOnlyError, staff_only_handler)
 app.add_exception_handler(AccountSuspended, account_suspended_handler)
 app.add_exception_handler(SelfSuspensionError, self_suspension_handler)
