@@ -26,6 +26,8 @@ TOTP_PERIOD_SECONDS = 30
 TOTP_DIGITS = 6
 # Pasos aceptados alrededor del actual: tolera +-30 s de desfase del reloj del telefono.
 TOTP_VALID_WINDOW = 1
+# Un setup sin confirmar vence: pasado este plazo hay que volver a empezar.
+SETUP_PENDING_TTL_SECONDS = 10 * 60
 
 RECOVERY_CODE_COUNT = 10
 RECOVERY_CODE_GROUPS = 4

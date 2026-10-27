@@ -95,6 +95,9 @@ class UserProfileResponse(BaseModel):
     avatar_url: str | None
     custom_status: str | None
     custom_status_emoji: str | None
+    # Solo en el perfil propio (no en los publicos): si tiene la verificacion en dos
+    # pasos activa. No sale de la fila de users: lo completa el endpoint.
+    two_factor_enabled: bool = False
 
 
 class PublicUserResponse(BaseModel):

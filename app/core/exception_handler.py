@@ -20,6 +20,10 @@ from app.core.exceptions import (
     TargetIsStaffError,
     AlreadySuspendedError,
     NotSuspendedError,
+    InvalidPassword,
+    TwoFactorAlreadyEnabled,
+    TwoFactorSetupNotPending,
+    InvalidTwoFactorCode,
 )
 from app.core.security import InvalidTokenError
 
@@ -247,6 +251,64 @@ async def not_suspended_handler(
             "title": "Conflict",
             "status": 409,
             "detail": "La cuenta no está suspendida.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def invalid_password_handler(request: Request, exc: InvalidPassword) -> JSONResponse:
+    return JSONResponse(
+        status_code=403,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-password",
+            "title": "Invalid password",
+            "status": 403,
+            "detail": "La contraseña es incorrecta.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def two_factor_already_enabled_handler(
+    request: Request, exc: TwoFactorAlreadyEnabled
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/mfa-already-enabled",
+            "title": "Two-factor authentication already enabled",
+            "status": 409,
+            "detail": "La verificación en dos pasos ya está activada.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def two_factor_setup_not_pending_handler(
+    request: Request, exc: TwoFactorSetupNotPending
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/mfa-setup-not-pending",
+            "title": "No pending two-factor setup",
+            "status": 409,
+            "detail": exc.detail,
+            "instance": str(request.url),
+        },
+    )
+
+
+async def invalid_two_factor_code_handler(
+    request: Request, exc: InvalidTwoFactorCode
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=400,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-mfa-code",
+            "title": "Invalid two-factor code",
+            "status": 400,
+            "detail": "El código no es válido. Revisá que sea el que muestra tu app autenticadora ahora.",
             "instance": str(request.url),
         },
     )

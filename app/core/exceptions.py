@@ -50,3 +50,25 @@ class NotSuspendedError(Exception):
 class TwoFactorSecretUnreadable(Exception):
     """El secreto TOTP guardado no se puede descifrar (otra clave o dato alterado)."""
     pass
+
+class InvalidPassword(Exception):
+    """La contrasena no coincide en una accion que la vuelve a pedir (no es un login).
+
+    Responde 403, no 401: en los clientes un 401 con sesion dispara el refresh y,
+    si falla, cierra la sesion; un error de tipeo no tiene que desloguear."""
+    pass
+
+class TwoFactorAlreadyEnabled(Exception):
+    """El usuario ya tiene el 2FA activo."""
+    pass
+
+class TwoFactorSetupNotPending(Exception):
+    """No hay una activacion de 2FA en curso, o vencio."""
+
+    def __init__(self, detail: str):
+        super().__init__(detail)
+        self.detail = detail
+
+class InvalidTwoFactorCode(Exception):
+    """El codigo TOTP no es valido (incorrecto, fuera de la ventana o ya usado)."""
+    pass
