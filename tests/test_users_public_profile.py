@@ -51,6 +51,7 @@ class TestPublicProfile:
             "avatar_url": "https://media.discordia.test/beto.png",
             "bio": "Descripcion publica",
             "custom_status": None,
+            "custom_status_emoji": None,
         }
         # CA2: el contrato publico no tiene campos privados ni de mensajeria.
         assert set(response.json()) == {
@@ -59,6 +60,7 @@ class TestPublicProfile:
             "avatar_url",
             "bio",
             "custom_status",
+            "custom_status_emoji",
         }
 
     async def test_does_not_expose_email_or_private_fields(self, client):

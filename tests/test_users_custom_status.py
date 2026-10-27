@@ -174,7 +174,14 @@ class TestCustomStatusPrivacy:
             await client.get(f"/users/{beto['user']['id']}", headers=_auth(ana))
         ).json()
 
-        assert set(body) == {"id", "name", "avatar_url", "bio", "custom_status"}
+        assert set(body) == {
+            "id",
+            "name",
+            "avatar_url",
+            "bio",
+            "custom_status",
+            "custom_status_emoji",
+        }
         assert beto["user"]["email"] not in str(body)
 
     async def test_unknown_user_still_returns_profile_unavailable(self, client):

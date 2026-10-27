@@ -100,6 +100,7 @@ async def update_me(
     user.avatar_url = request.avatar_url
     # None o texto vacio elimina el estado personalizado (CA3).
     user.custom_status = request.custom_status
+    user.custom_status_emoji = request.custom_status_emoji
 
     await db.commit()
     await db.refresh(user)

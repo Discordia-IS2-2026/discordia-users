@@ -57,6 +57,10 @@ class User(Base, TimestampMixin):
     # Estado personalizado: texto corto que el usuario elige mostrar junto a su
     # nombre (CA1). NULL cuando no configuro uno (CA2) o lo elimino (CA3).
     custom_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Emoji opcional que acompana al estado, como en Discord. NULL si no eligio uno.
+    custom_status_emoji: Mapped[str | None] = mapped_column(
+        String(32), nullable=True
+    )
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
         back_populates="user"

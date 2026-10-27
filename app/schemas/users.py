@@ -94,6 +94,7 @@ class UserProfileResponse(BaseModel):
     bio: str | None
     avatar_url: str | None
     custom_status: str | None
+    custom_status_emoji: str | None
 
 
 class PublicUserResponse(BaseModel):
@@ -108,6 +109,7 @@ class PublicUserResponse(BaseModel):
     name: str
     avatar_url: str | None
     custom_status: str | None
+    custom_status_emoji: str | None
 
 
 class PublicUserProfileResponse(BaseModel):
@@ -123,6 +125,7 @@ class PublicUserProfileResponse(BaseModel):
     avatar_url: str | None
     bio: str | None
     custom_status: str | None
+    custom_status_emoji: str | None
 
 
 class UpdateUserRequest(BaseModel):
@@ -130,6 +133,7 @@ class UpdateUserRequest(BaseModel):
     bio: str | None = Field(default=None, max_length=190)
     avatar_url: str | None = Field(default=None, max_length=2048)
     custom_status: str | None = Field(default=None, max_length=64)
+    custom_status_emoji: str | None = Field(default=None, max_length=32)
 
     @field_validator("custom_status")
     @classmethod
@@ -148,6 +152,25 @@ class UpdateUserRequest(BaseModel):
         if len(stripped) > 64:
             raise ValueError(
                 "El estado personalizado no puede superar los 64 caracteres."
+            )
+        return stripped
+
+    @field_validator("custom_status_emoji")
+    @classmethod
+    def validator_custom_status_emoji(cls, emoji: str | None) -> str | None:
+        """Normaliza el emoji que acompana al estado.
+
+        Un valor vacio equivale a no tener emoji (CA2). El limite es amplio (32)
+        para aceptar secuencias ZWJ, banderas y modificadores de tono de piel.
+        """
+        if emoji is None:
+            return None
+        stripped = emoji.strip()
+        if not stripped:
+            return None
+        if len(stripped) > 32:
+            raise ValueError(
+                "El emoji del estado no puede superar los 32 caracteres."
             )
         return stripped
 
