@@ -27,6 +27,9 @@ def verify_password(password: str, hash: str):
 class TokenType(str, Enum):
     access = "access"
     refresh = "refresh"
+    # Paso intermedio del login con 2FA: solo sirve para POST /auth/login/2fa. Los
+    # endpoints autenticados (aca y en el gateway y los servicios) exigen "access".
+    mfa = "mfa"
 
 def _create_token(user_id: str, role :str, token_type: TokenType, expires: timedelta, ):
     now = datetime.now()
@@ -47,6 +50,21 @@ def create_access_token(user_id: int, role: str):
 def create_refresh_token(user_id: int, role: str):
 
     return _create_token(str(user_id), role, TokenType.refresh, timedelta(days=settings.refresh_token_expire_days))
+
+def create_mfa_token(user_id, *, issued_at: float, expires_in: int) -> tuple[str, str]:
+    """JWT de un solo uso para completar el login con el segundo factor. Sin `rol`:
+    no es una sesion. Devuelve (token, jti); el jti identifica el token en Redis
+    (intentos fallidos, ya usado)."""
+    jti = str(uuid.uuid4())
+    payload = {
+        "sub": str(user_id),
+        "type": TokenType.mfa.value,
+        "iat": int(issued_at),
+        "exp": int(issued_at) + expires_in,
+        "jti": jti,
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm), jti
+
 
 def decode_token(token: str, expected_type: TokenType):
     """Valida firma + expiracion + que `type` sea el esperado.

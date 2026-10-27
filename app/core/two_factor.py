@@ -28,6 +28,8 @@ TOTP_DIGITS = 6
 TOTP_VALID_WINDOW = 1
 # Un setup sin confirmar vence: pasado este plazo hay que volver a empezar.
 SETUP_PENDING_TTL_SECONDS = 10 * 60
+# Vida del mfa_token: el tiempo para ingresar el codigo despues de la contrasena.
+MFA_TOKEN_EXPIRE_SECONDS = 5 * 60
 
 RECOVERY_CODE_COUNT = 10
 RECOVERY_CODE_GROUPS = 4
@@ -39,6 +41,19 @@ RECOVERY_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 Clock = Callable[[], float]
 
 _TOTP_CODE_RE = re.compile(rf"^\d{{{TOTP_DIGITS}}}$")
+
+
+async def get_clock() -> Clock:
+    """Reloj del 2FA (segundos desde epoch), como dependencia de FastAPI. Los tests
+    lo reemplazan con app.dependency_overrides para simular el paso del tiempo. Es
+    async para que FastAPI no lo corra en un thread aparte."""
+    return time.time
+
+
+def looks_like_totp_code(code: str) -> bool:
+    """Si el codigo tiene forma de TOTP (6 digitos, ignorando espacios). Si no, en el
+    login se lo trata como codigo de recuperacion."""
+    return isinstance(code, str) and bool(_TOTP_CODE_RE.match(code.replace(" ", "")))
 
 
 # --------------------------------------------------------------- secreto TOTP ---

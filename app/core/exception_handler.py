@@ -24,6 +24,9 @@ from app.core.exceptions import (
     TwoFactorAlreadyEnabled,
     TwoFactorSetupNotPending,
     InvalidTwoFactorCode,
+    MfaTokenInvalid,
+    TooManyAttempts,
+    RateLimitUnavailable,
 )
 from app.core.security import InvalidTokenError
 
@@ -308,7 +311,51 @@ async def invalid_two_factor_code_handler(
             "type": "https://api.discordia.com/problems/invalid-mfa-code",
             "title": "Invalid two-factor code",
             "status": 400,
-            "detail": "El código no es válido. Revisá que sea el que muestra tu app autenticadora ahora.",
+            "detail": "El código no es válido o ya se usó.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def mfa_token_invalid_handler(request: Request, exc: MfaTokenInvalid) -> JSONResponse:
+    # 401 sin riesgo para los clientes: /auth/login/2fa no lleva Authorization, asi que
+    # no dispara el refresh ni cierra ninguna sesion.
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/mfa-token-invalid",
+            "title": "Invalid MFA token",
+            "status": 401,
+            "detail": "La verificación venció o ya no es válida. Iniciá sesión de nuevo.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def too_many_attempts_handler(request: Request, exc: TooManyAttempts) -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        headers={"Retry-After": str(exc.retry_after)},
+        content={
+            "type": "https://api.discordia.com/problems/too-many-attempts",
+            "title": "Too many attempts",
+            "status": 429,
+            "detail": "Demasiados intentos fallidos. Esperá unos minutos antes de volver a intentar.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def rate_limit_unavailable_handler(
+    request: Request, exc: RateLimitUnavailable
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "type": "https://api.discordia.com/problems/temporarily-unavailable",
+            "title": "Temporarily unavailable",
+            "status": 503,
+            "detail": "No pudimos verificar el código en este momento. Intentá de nuevo en unos minutos.",
             "instance": str(request.url),
         },
     )
