@@ -27,6 +27,7 @@ from app.core.exceptions import (
     MfaTokenInvalid,
     TooManyAttempts,
     RateLimitUnavailable,
+    TwoFactorNotEnabled,
 )
 from app.core.security import InvalidTokenError
 
@@ -356,6 +357,21 @@ async def rate_limit_unavailable_handler(
             "title": "Temporarily unavailable",
             "status": 503,
             "detail": "No pudimos verificar el código en este momento. Intentá de nuevo en unos minutos.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def two_factor_not_enabled_handler(
+    request: Request, exc: TwoFactorNotEnabled
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/mfa-not-enabled",
+            "title": "Two-factor authentication not enabled",
+            "status": 409,
+            "detail": "No tenés la verificación en dos pasos activada.",
             "instance": str(request.url),
         },
     )

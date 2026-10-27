@@ -8,7 +8,7 @@ import jwt
 import pyotp
 import pytest
 from redis.exceptions import ConnectionError as RedisConnectionError
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, update
 
 from app.core import rate_limit
 from app.core.config import settings
@@ -485,3 +485,48 @@ class TestLogging:
         assert "Codigo de 2FA invalido en el login" in logs
         for secret_value in (token, recovery_token, wrong, good, codes[0], secret):
             assert secret_value not in logs
+
+
+class TestMfaTokenEdgeCases:
+    async def test_a_signed_token_without_jti_is_401(self, client, clock):
+        ana = await _register(client, "Ana", "login2fa_nojti@test.com")
+        secret, _ = await _enable_two_factor(client, ana, clock)
+        now = int(time.time())
+        token = jwt.encode(
+            {"sub": ana["user"]["id"], "type": "mfa", "iat": now, "exp": now + 300},
+            settings.jwt_secret_key,
+            algorithm=settings.jwt_algorithm,
+        )
+
+        response = await _login_2fa(client, token, _code(secret, clock.now))
+
+        assert response.status_code == 401
+        assert response.json()["type"].endswith("/mfa-token-invalid")
+
+    async def test_a_user_deleted_between_steps_is_401(self, client, clock, db_session):
+        ana = await _register(client, "Ana", "login2fa_deleted@test.com")
+        secret, _ = await _enable_two_factor(client, ana, clock)
+        token = await _mfa_token(client, "login2fa_deleted@test.com")
+        await db_session.execute(delete(User).where(User.id == uuid.UUID(ana["user"]["id"])))
+        await db_session.commit()
+
+        response = await _login_2fa(client, token, _code(secret, clock.now))
+
+        assert response.status_code == 401
+
+    async def test_losing_the_single_use_race_gives_no_session(self, client, clock, monkeypatch):
+        # Dos requests con el mismo mfa_token y un codigo valido: el que no gana el
+        # SET NX no recibe sesion (y su paso TOTP no queda consumido: hace rollback).
+        ana = await _register(client, "Ana", "login2fa_race@test.com")
+        secret, _ = await _enable_two_factor(client, ana, clock)
+        token = await _mfa_token(client, "login2fa_race@test.com")
+
+        async def already_marked(*_args, **_kwargs):
+            return False
+
+        monkeypatch.setattr(rate_limit, "mark_once", already_marked)
+        response = await _login_2fa(client, token, _code(secret, clock.now))
+
+        assert response.status_code == 401
+        assert response.json()["type"].endswith("/mfa-token-invalid")
+        assert "access_token" not in response.json()

@@ -88,3 +88,7 @@ class TooManyAttempts(Exception):
 class RateLimitUnavailable(Exception):
     """No se pudo consultar el limite de intentos (Redis caido): fail-closed."""
     pass
+
+class TwoFactorNotEnabled(Exception):
+    """El usuario no tiene el 2FA activo (o pendiente, segun la accion)."""
+    pass

@@ -60,3 +60,15 @@ class LoginTwoFactorResponse(AuthSession):
     recovery_code_used: bool = False
     # Solo con un codigo de recuperacion: cuantos quedan (conviene regenerarlos).
     recovery_codes_remaining: int | None = None
+
+
+class TwoFactorPasswordRequest(BaseModel):
+    """Acciones sensibles sobre el 2FA que vuelven a pedir la contrasena
+    (regenerar codigos de recuperacion, desactivar)."""
+
+    password: str = Field(min_length=1, max_length=256)
+
+
+class RecoveryCodesResponse(BaseModel):
+    # Codigos nuevos de un solo uso: se devuelven UNA sola vez. Los anteriores ya no sirven.
+    recovery_codes: list[str]

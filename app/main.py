@@ -45,6 +45,7 @@ from app.core.exceptions import (
     MfaTokenInvalid,
     TooManyAttempts,
     RateLimitUnavailable,
+    TwoFactorNotEnabled,
 )
 from app.core.exception_handler import (
     email_already_exists_handler,
@@ -67,6 +68,7 @@ from app.core.exception_handler import (
     mfa_token_invalid_handler,
     too_many_attempts_handler,
     rate_limit_unavailable_handler,
+    two_factor_not_enabled_handler,
 )
 from fastapi.exceptions import RequestValidationError
 
@@ -123,6 +125,7 @@ app.add_exception_handler(InvalidTwoFactorCode, invalid_two_factor_code_handler)
 app.add_exception_handler(MfaTokenInvalid, mfa_token_invalid_handler)
 app.add_exception_handler(TooManyAttempts, too_many_attempts_handler)
 app.add_exception_handler(RateLimitUnavailable, rate_limit_unavailable_handler)
+app.add_exception_handler(TwoFactorNotEnabled, two_factor_not_enabled_handler)
 
 
 @app.get("/")
