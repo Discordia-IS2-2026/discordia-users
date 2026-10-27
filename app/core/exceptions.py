@@ -46,3 +46,7 @@ class AlreadySuspendedError(Exception):
 class NotSuspendedError(Exception):
     """No se puede reactivar una cuenta que no esta suspendida."""
     pass
+
+class TwoFactorSecretUnreadable(Exception):
+    """El secreto TOTP guardado no se puede descifrar (otra clave o dato alterado)."""
+    pass
