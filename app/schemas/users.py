@@ -93,21 +93,30 @@ class UserProfileResponse(BaseModel):
     created_at: datetime
     bio: str | None
     avatar_url: str | None
+    custom_status: str | None
+    custom_status_emoji: str | None
 
 
 class PublicUserResponse(BaseModel):
-    """Perfil visible para otros usuarios: nunca incluye email ni rol."""
+    """Perfil visible para otros usuarios: nunca incluye email ni rol.
+
+    Incluye el estado personalizado para que las listas de miembros puedan
+    mostrarlo junto al nombre (CA1).
+    """
 
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     name: str
     avatar_url: str | None
+    custom_status: str | None
+    custom_status_emoji: str | None
 
 
 class PublicUserProfileResponse(BaseModel):
-    """Perfil publico individual (CA1/CA2): solo nombre, foto y descripcion.
+    """Perfil publico individual (CA1/CA2): nombre, foto, descripcion y estado.
 
-    No incluye email, rol, estado ni mensajes directos.
+    No incluye email, rol, estado de la cuenta ni mensajes directos. El estado
+    personalizado (CA1) es opcional: NULL si el usuario no configuro uno (CA2).
     """
 
     model_config = ConfigDict(from_attributes=True)
@@ -115,12 +124,55 @@ class PublicUserProfileResponse(BaseModel):
     name: str
     avatar_url: str | None
     bio: str | None
+    custom_status: str | None
+    custom_status_emoji: str | None
 
 
 class UpdateUserRequest(BaseModel):
     name: str = Field(min_length=1, max_length=255)
     bio: str | None = Field(default=None, max_length=190)
     avatar_url: str | None = Field(default=None, max_length=2048)
+    custom_status: str | None = Field(default=None, max_length=64)
+    custom_status_emoji: str | None = Field(default=None, max_length=32)
+
+    @field_validator("custom_status")
+    @classmethod
+    def validator_custom_status(cls, custom_status: str | None) -> str | None:
+        """Normaliza el estado personalizado.
+
+        Un texto vacio o solo con espacios equivale a eliminarlo (CA3), asi que
+        se guarda como NULL. El limite de 64 caracteres se valida sobre el texto
+        ya recortado.
+        """
+        if custom_status is None:
+            return None
+        stripped = custom_status.strip()
+        if not stripped:
+            return None
+        if len(stripped) > 64:
+            raise ValueError(
+                "El estado personalizado no puede superar los 64 caracteres."
+            )
+        return stripped
+
+    @field_validator("custom_status_emoji")
+    @classmethod
+    def validator_custom_status_emoji(cls, emoji: str | None) -> str | None:
+        """Normaliza el emoji que acompana al estado.
+
+        Un valor vacio equivale a no tener emoji (CA2). El limite es amplio (32)
+        para aceptar secuencias ZWJ, banderas y modificadores de tono de piel.
+        """
+        if emoji is None:
+            return None
+        stripped = emoji.strip()
+        if not stripped:
+            return None
+        if len(stripped) > 32:
+            raise ValueError(
+                "El emoji del estado no puede superar los 32 caracteres."
+            )
+        return stripped
 
 
 class AdminUserResponse(BaseModel):

@@ -98,6 +98,9 @@ async def update_me(
     user.name = request.name
     user.bio = request.bio
     user.avatar_url = request.avatar_url
+    # None o texto vacio elimina el estado personalizado (CA3).
+    user.custom_status = request.custom_status
+    user.custom_status_emoji = request.custom_status_emoji
 
     await db.commit()
     await db.refresh(user)
@@ -113,10 +116,10 @@ async def get_public_profile(
 ):
     """Perfil publico de otro usuario (CA1).
 
-    Devuelve unicamente nombre, foto y descripcion: nunca email ni mensajes
-    directos (CA2). Las cuentas inexistentes o no disponibles, incluidas las
-    suspendidas, responden 404 para no exponer datos privados ni el estado
-    interno de la cuenta (CA3).
+    Devuelve unicamente nombre, foto, descripcion y estado personalizado: nunca
+    email ni mensajes directos (CA2). Las cuentas inexistentes o no disponibles,
+    incluidas las suspendidas, responden 404 para no exponer datos privados ni
+    el estado interno de la cuenta (CA3).
     """
     result = await db.execute(
         select(User).where(
