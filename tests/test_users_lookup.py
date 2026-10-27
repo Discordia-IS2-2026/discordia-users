@@ -40,7 +40,7 @@ class TestGetUsersByIds:
         names_by_id = {user["id"]: user["name"] for user in body}
         assert names_by_id == {ana["user"]["id"]: "Ana Perez", beto["user"]["id"]: "Beto Gomez"}
         for user in body:
-            assert set(user.keys()) == {"id", "name", "avatar_url"}
+            assert set(user.keys()) == {"id", "name", "avatar_url", "custom_status"}
 
     async def test_unknown_ids_are_omitted(self, client):
         ana = await _register(client, "Ana", "lookup_unknown@test.com")

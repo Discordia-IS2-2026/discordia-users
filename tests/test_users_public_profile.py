@@ -50,9 +50,16 @@ class TestPublicProfile:
             "name": "Beto Gomez",
             "avatar_url": "https://media.discordia.test/beto.png",
             "bio": "Descripcion publica",
+            "custom_status": None,
         }
         # CA2: el contrato publico no tiene campos privados ni de mensajeria.
-        assert set(response.json()) == {"id", "name", "avatar_url", "bio"}
+        assert set(response.json()) == {
+            "id",
+            "name",
+            "avatar_url",
+            "bio",
+            "custom_status",
+        }
 
     async def test_does_not_expose_email_or_private_fields(self, client):
         ana = await _register(client, "Ana", "privacy_ana@test.com")

@@ -54,6 +54,9 @@ class User(Base, TimestampMixin):
     )
     bio: Mapped[str | None] = mapped_column(String(190), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    # Estado personalizado: texto corto que el usuario elige mostrar junto a su
+    # nombre (CA1). NULL cuando no configuro uno (CA2) o lo elimino (CA3).
+    custom_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
         back_populates="user"
