@@ -23,6 +23,17 @@ class Settings(BaseSettings):
     smtp_from_email: str = Field(validation_alias="SMTP_FROM_EMAIL")
     frontend_base_url: str = Field(validation_alias="FRONTEND_BASE_URL")
 
+    # Login con Google: client IDs de OAuth aceptados como `aud` del ID token
+    # (separados por coma). Web y Android usan el client ID "Web", asi que
+    # alcanza con uno. Vacio = login con Google deshabilitado.
+    google_client_ids: str = Field(default="", validation_alias="GOOGLE_CLIENT_IDS")
+    google_certs_url: str = Field(
+        default="https://www.googleapis.com/oauth2/v3/certs", validation_alias="GOOGLE_CERTS_URL"
+    )
+    google_certs_timeout_seconds: float = Field(default=5, validation_alias="GOOGLE_CERTS_TIMEOUT_SECONDS")
+    # Vida del token que permite elegir el nombre de usuario despues del primer login con Google.
+    google_signup_token_expire_minutes: int = Field(default=15, validation_alias="GOOGLE_SIGNUP_TOKEN_EXPIRE_MINUTES")
+
     redis_url: str = Field(validation_alias="REDIS_URL")
 
     db_user: str = Field(validation_alias="POSTGRES_USER")
@@ -32,6 +43,10 @@ class Settings(BaseSettings):
     db_port: int = Field(validation_alias="POSTGRES_PORT")
     host: str = Field(validation_alias="HOST")
     port: int = Field(validation_alias="PORT")
+
+    @property
+    def google_client_id_list(self) -> list[str]:
+        return [client_id.strip() for client_id in self.google_client_ids.split(",") if client_id.strip()]
 
     @property
     def db_url(self) -> str:

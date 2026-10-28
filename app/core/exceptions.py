@@ -46,3 +46,11 @@ class AlreadySuspendedError(Exception):
 class NotSuspendedError(Exception):
     """No se puede reactivar una cuenta que no esta suspendida."""
     pass
+
+class InvalidGoogleToken(Exception):
+    """El ID token de Google es invalido, expiro, no es para esta app o su email no esta verificado."""
+    pass
+
+class IdentityProviderUnavailable(Exception):
+    """No se pudo contactar a Google para validar el token (CA3)."""
+    pass
