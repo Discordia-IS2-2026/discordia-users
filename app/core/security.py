@@ -27,6 +27,7 @@ def verify_password(password: str, hash: str):
 class TokenType(str, Enum):
     access = "access"
     refresh = "refresh"
+    google_signup = "google_signup"
 
 def _create_token(user_id: str, role :str, token_type: TokenType, expires: timedelta, ):
     now = datetime.now()
@@ -47,6 +48,23 @@ def create_access_token(user_id: int, role: str):
 def create_refresh_token(user_id: int, role: str):
 
     return _create_token(str(user_id), role, TokenType.refresh, timedelta(days=settings.refresh_token_expire_days))
+
+def create_google_signup_token(subject: str, email: str, picture: str | None):
+    """Token corto que habilita POST /auth/google/complete despues del primer
+    login con Google: prueba que el ID token ya se valido, sin tener que
+    mandarlo de nuevo (puede vencer mientras el usuario elige su nombre).
+    """
+    now = datetime.now()
+    payload = {
+        "sub": subject,
+        "email": email,
+        "picture": picture,
+        "type": TokenType.google_signup.value,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=settings.google_signup_token_expire_minutes)).timestamp()),
+        "jti": str(uuid.uuid4()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 def decode_token(token: str, expected_type: TokenType):
     """Valida firma + expiracion + que `type` sea el esperado.

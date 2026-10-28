@@ -20,6 +20,8 @@ from app.core.exceptions import (
     TargetIsStaffError,
     AlreadySuspendedError,
     NotSuspendedError,
+    InvalidGoogleToken,
+    IdentityProviderUnavailable,
 )
 from app.core.security import InvalidTokenError
 
@@ -247,6 +249,37 @@ async def not_suspended_handler(
             "title": "Conflict",
             "status": 409,
             "detail": "La cuenta no está suspendida.",
+            "instance": str(request.url),
+        },
+    )
+
+
+
+async def invalid_google_token_handler(
+    request: Request, exc: InvalidGoogleToken
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-google-token",
+            "title": "Invalid Google token",
+            "status": 401,
+            "detail": "No pudimos validar tu cuenta de Google. Intentá de nuevo.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def identity_provider_unavailable_handler(
+    request: Request, exc: IdentityProviderUnavailable
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "type": "https://api.discordia.com/problems/identity-provider-unavailable",
+            "title": "Identity provider unavailable",
+            "status": 503,
+            "detail": "Google no está respondiendo. Podés ingresar con tu email y contraseña.",
             "instance": str(request.url),
         },
     )

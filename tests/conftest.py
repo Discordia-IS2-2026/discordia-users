@@ -30,7 +30,7 @@ TEST_DATABASE_URL = (
     f"@{settings.db_host}:{settings.db_port}/{TEST_DB_NAME}"
 )
 
-TABLES_TO_TRUNCATE = ("refresh_tokens", "password_reset_tokens", "users")
+TABLES_TO_TRUNCATE = ("federated_identities", "refresh_tokens", "password_reset_tokens", "users")
 
 
 async def _create_test_database_if_missing() -> None:

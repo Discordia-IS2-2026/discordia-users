@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, Index, String, func, text
+from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, Index, String, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
 import enum
 from datetime import datetime, timezone
@@ -40,7 +40,9 @@ class User(Base, TimestampMixin):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # NULL en las cuentas creadas con un proveedor externo (Google): no tienen
+    # contraseña hasta que la definan con "olvidé mi contraseña".
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     role: Mapped[UserRole] = mapped_column(
         SqlEnum(
             UserRole,
@@ -63,6 +65,9 @@ class User(Base, TimestampMixin):
     )
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
+        back_populates="user"
+    )
+    federated_identities: Mapped[list["FederatedIdentity"]] = relationship(
         back_populates="user"
     )
     # campos para la suspensión:
@@ -142,3 +147,31 @@ class PasswordResetToken(Base, TimestampMixin):
         if self.used_at is not None:
             return False
         return self.expires_at > datetime.now(timezone.utc)
+
+
+
+class FederatedIdentity(Base, TimestampMixin):
+    """Identidad de un proveedor externo (Google) vinculada a un usuario.
+
+    Se identifica por (provider, provider_subject): el `sub` del ID token es
+    estable aunque el usuario cambie el email de su cuenta de Google.
+    """
+
+    __tablename__ = "federated_identities"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_subject", name="uq_federated_identities_provider_subject"),
+        Index("ix_federated_identities_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Email que informo el proveedor al vincular; solo de referencia.
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="federated_identities")
