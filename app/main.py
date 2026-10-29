@@ -3,6 +3,7 @@ from app.api.health import router_health
 from app.api.auth import router_auth
 from app.api.users import router_users
 from app.api.admin_users import router_admin
+from app.api.two_factor import router_two_factor
 
 app = FastAPI()
 import logging
@@ -37,6 +38,14 @@ from app.core.exceptions import (
     TargetIsStaffError,
     AlreadySuspendedError,
     NotSuspendedError,
+    InvalidPassword,
+    TwoFactorAlreadyEnabled,
+    TwoFactorSetupNotPending,
+    InvalidTwoFactorCode,
+    MfaTokenInvalid,
+    TooManyAttempts,
+    RateLimitUnavailable,
+    TwoFactorNotEnabled,
     InvalidGoogleToken,
     IdentityProviderUnavailable,
 )
@@ -54,6 +63,14 @@ from app.core.exception_handler import (
     target_is_staff_handler,
     already_suspended_handler,
     not_suspended_handler,
+    invalid_password_handler,
+    two_factor_already_enabled_handler,
+    two_factor_setup_not_pending_handler,
+    invalid_two_factor_code_handler,
+    mfa_token_invalid_handler,
+    too_many_attempts_handler,
+    rate_limit_unavailable_handler,
+    two_factor_not_enabled_handler,
     invalid_google_token_handler,
     identity_provider_unavailable_handler,
 )
@@ -66,6 +83,7 @@ app.include_router(router_health)
 app.include_router(router_auth)
 app.include_router(router_users)
 app.include_router(router_admin)
+app.include_router(router_two_factor)
 
 app.add_exception_handler(
     RequestValidationError,
@@ -104,6 +122,14 @@ app.add_exception_handler(SelfSuspensionError, self_suspension_handler)
 app.add_exception_handler(TargetIsStaffError, target_is_staff_handler)
 app.add_exception_handler(AlreadySuspendedError, already_suspended_handler)
 app.add_exception_handler(NotSuspendedError, not_suspended_handler)
+app.add_exception_handler(InvalidPassword, invalid_password_handler)
+app.add_exception_handler(TwoFactorAlreadyEnabled, two_factor_already_enabled_handler)
+app.add_exception_handler(TwoFactorSetupNotPending, two_factor_setup_not_pending_handler)
+app.add_exception_handler(InvalidTwoFactorCode, invalid_two_factor_code_handler)
+app.add_exception_handler(MfaTokenInvalid, mfa_token_invalid_handler)
+app.add_exception_handler(TooManyAttempts, too_many_attempts_handler)
+app.add_exception_handler(RateLimitUnavailable, rate_limit_unavailable_handler)
+app.add_exception_handler(TwoFactorNotEnabled, two_factor_not_enabled_handler)
 app.add_exception_handler(InvalidGoogleToken, invalid_google_token_handler)
 app.add_exception_handler(IdentityProviderUnavailable, identity_provider_unavailable_handler)
 

@@ -27,6 +27,9 @@ def verify_password(password: str, hash: str):
 class TokenType(str, Enum):
     access = "access"
     refresh = "refresh"
+    # Paso intermedio del login con 2FA: solo sirve para POST /auth/login/2fa. Los
+    # endpoints autenticados (aca y en el gateway y los servicios) exigen "access".
+    mfa = "mfa"
     google_signup = "google_signup"
 
 def _create_token(user_id: str, role :str, token_type: TokenType, expires: timedelta, ):
@@ -49,6 +52,21 @@ def create_refresh_token(user_id: int, role: str):
 
     return _create_token(str(user_id), role, TokenType.refresh, timedelta(days=settings.refresh_token_expire_days))
 
+def create_mfa_token(user_id, *, issued_at: float, expires_in: int) -> tuple[str, str]:
+    """JWT de un solo uso para completar el login con el segundo factor. Sin `rol`:
+    no es una sesion. Devuelve (token, jti); el jti identifica el token en Redis
+    (intentos fallidos, ya usado)."""
+    jti = str(uuid.uuid4())
+    payload = {
+        "sub": str(user_id),
+        "type": TokenType.mfa.value,
+        "iat": int(issued_at),
+        "exp": int(issued_at) + expires_in,
+        "jti": jti,
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm), jti
+
+
 def create_google_signup_token(subject: str, email: str, picture: str | None):
     """Token corto que habilita POST /auth/google/complete despues del primer
     login con Google: prueba que el ID token ya se valido, sin tener que
@@ -65,7 +83,7 @@ def create_google_signup_token(subject: str, email: str, picture: str | None):
         "jti": str(uuid.uuid4()),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
-
+    
 def decode_token(token: str, expected_type: TokenType):
     """Valida firma + expiracion + que `type` sea el esperado.
  

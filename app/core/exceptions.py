@@ -47,6 +47,52 @@ class NotSuspendedError(Exception):
     """No se puede reactivar una cuenta que no esta suspendida."""
     pass
 
+class TwoFactorSecretUnreadable(Exception):
+    """El secreto TOTP guardado no se puede descifrar (otra clave o dato alterado)."""
+    pass
+
+class InvalidPassword(Exception):
+    """La contrasena no coincide en una accion que la vuelve a pedir (no es un login).
+
+    Responde 403, no 401: en los clientes un 401 con sesion dispara el refresh y,
+    si falla, cierra la sesion; un error de tipeo no tiene que desloguear."""
+    pass
+
+class TwoFactorAlreadyEnabled(Exception):
+    """El usuario ya tiene el 2FA activo."""
+    pass
+
+class TwoFactorSetupNotPending(Exception):
+    """No hay una activacion de 2FA en curso, o vencio."""
+
+    def __init__(self, detail: str):
+        super().__init__(detail)
+        self.detail = detail
+
+class InvalidTwoFactorCode(Exception):
+    """El codigo TOTP no es valido (incorrecto, fuera de la ventana o ya usado)."""
+    pass
+
+class MfaTokenInvalid(Exception):
+    """El mfa_token del login con 2FA no sirve: invalido, vencido, de otro tipo, ya
+    usado o bloqueado por intentos fallidos. Hay que volver a loguearse."""
+    pass
+
+class TooManyAttempts(Exception):
+    """Demasiados intentos fallidos de 2FA para la cuenta en la ventana actual."""
+
+    def __init__(self, retry_after: int):
+        super().__init__()
+        self.retry_after = retry_after
+
+class RateLimitUnavailable(Exception):
+    """No se pudo consultar el limite de intentos (Redis caido): fail-closed."""
+    pass
+
+class TwoFactorNotEnabled(Exception):
+    """El usuario no tiene el 2FA activo (o pendiente, segun la accion)."""
+    pass
+
 class InvalidGoogleToken(Exception):
     """El ID token de Google es invalido, expiro, no es para esta app o su email no esta verificado."""
     pass

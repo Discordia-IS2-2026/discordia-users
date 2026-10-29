@@ -1,9 +1,14 @@
-from pydantic import Field
+from cryptography.fernet import Fernet
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # hide_input_in_errors: si una variable es invalida, el error de arranque no
+    # repite su valor (la clave de 2FA, JWT_SECRET o contrasenas no van a los logs).
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     log_level: str = Field(validation_alias="LOG_LEVEL")
     environment: str = Field(validation_alias="ENVIRONMENT")
@@ -36,6 +41,10 @@ class Settings(BaseSettings):
 
     redis_url: str = Field(validation_alias="REDIS_URL")
 
+    # Clave Fernet con la que se cifra el secreto TOTP de cada usuario (2FA). Si se
+    # pierde, nadie con 2FA activo puede volver a entrar con su autenticador.
+    totp_encryption_key: str = Field(validation_alias="TOTP_ENCRYPTION_KEY")
+
     db_user: str = Field(validation_alias="POSTGRES_USER")
     db_password: str = Field(validation_alias="POSTGRES_PASSWORD")
     db_name: str = Field(validation_alias="POSTGRES_DB")
@@ -43,6 +52,21 @@ class Settings(BaseSettings):
     db_port: int = Field(validation_alias="POSTGRES_PORT")
     host: str = Field(validation_alias="HOST")
     port: int = Field(validation_alias="PORT")
+
+    @field_validator("totp_encryption_key")
+    @classmethod
+    def _validate_totp_encryption_key(cls, value: str) -> str:
+        # Falla al arrancar (Settings() se instancia al importar este modulo) y no a
+        # la primera activacion de 2FA. El mensaje nunca incluye el valor.
+        try:
+            Fernet(value.encode("utf-8"))
+        except (ValueError, TypeError):
+            raise ValueError(
+                "TOTP_ENCRYPTION_KEY no es una clave Fernet valida (32 bytes en base64 "
+                "url-safe). Generala con: python -c \"from cryptography.fernet import "
+                "Fernet; print(Fernet.generate_key().decode())\""
+            ) from None
+        return value
 
     @property
     def google_client_id_list(self) -> list[str]:

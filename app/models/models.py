@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, Index, String, UniqueConstraint, func, text
+from sqlalchemy import BigInteger, DateTime, Enum as SqlEnum, ForeignKey, Index, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
 import enum
 from datetime import datetime, timezone
@@ -20,6 +20,12 @@ class UserRole(str, enum.Enum):
 class UserStatus(str, enum.Enum):
     active = "active"
     suspended = "suspended"
+
+
+class TwoFactorStatus(str, enum.Enum):
+    # Sin fila en user_mfa = el usuario no tiene 2FA.
+    pending = "pending"  # setup hecho, falta confirmar con un codigo
+    active = "active"
 
 
 class TimestampMixin:
@@ -148,6 +154,59 @@ class PasswordResetToken(Base, TimestampMixin):
             return False
         return self.expires_at > datetime.now(timezone.utc)
 
+
+class UserTwoFactor(Base, TimestampMixin):
+    """Segundo factor (TOTP) de un usuario: una fila por usuario con 2FA pendiente o
+    activo. Desactivar el 2FA borra la fila (y sus codigos de recuperacion)."""
+
+    __tablename__ = "user_mfa"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[TwoFactorStatus] = mapped_column(
+        SqlEnum(
+            TwoFactorStatus,
+            name="two_factor_status",
+            native_enum=True,
+            values_callable=lambda e: [m.value for m in e],
+        ),
+        nullable=False,
+    )
+    # Secreto TOTP cifrado con Fernet (TOTP_ENCRYPTION_KEY), nunca en claro. Mientras
+    # esta pendiente es el del setup; al confirmar pasa a ser el activo.
+    secret_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    # Cuando se hizo el setup: el pendiente vence pasado un rato (lo valida confirm).
+    setup_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    enabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Ultimo paso TOTP (unix_time // 30) aceptado: un codigo de ese paso o de uno
+    # anterior ya no vale (anti-repeticion).
+    last_used_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class MfaRecoveryCode(Base):
+    """Codigo de recuperacion de un solo uso. Solo se guarda su hash."""
+
+    __tablename__ = "mfa_recovery_codes"
+    __table_args__ = (Index("ix_mfa_recovery_codes_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class FederatedIdentity(Base, TimestampMixin):

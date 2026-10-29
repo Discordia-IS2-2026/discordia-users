@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.db.session import get_db
 from app.core.dependencies import get_current_user_id
-from app.models.models import User, UserStatus
+from app.models.models import TwoFactorStatus, User, UserStatus, UserTwoFactor
 from app.schemas.users import (
     UserProfileResponse,
     UpdateUserRequest,
@@ -17,6 +17,18 @@ from app.schemas.users import (
 from app.core.exceptions import ProfileUnavailable, UserNotFound
 
 router_users = APIRouter(prefix="/users", tags=["Users"])
+
+
+async def _own_profile(db: AsyncSession, user: User) -> UserProfileResponse:
+    """Perfil propio: los datos del usuario mas el estado de su 2FA."""
+    status = (
+        await db.execute(
+            select(UserTwoFactor.status).where(UserTwoFactor.user_id == user.id)
+        )
+    ).scalar_one_or_none()
+    return UserProfileResponse.model_validate(user).model_copy(
+        update={"two_factor_enabled": status == TwoFactorStatus.active}
+    )
 
 MAX_IDS_PER_REQUEST = 100
 
@@ -79,7 +91,7 @@ async def get_me(
     if not user:
         raise UserNotFound()
 
-    return UserProfileResponse.model_validate(user)
+    return await _own_profile(db, user)
 
 
 @router_users.put("/me", response_model=UserProfileResponse)
@@ -105,7 +117,7 @@ async def update_me(
     await db.commit()
     await db.refresh(user)
 
-    return UserProfileResponse.model_validate(user)
+    return await _own_profile(db, user)
 
 
 @router_users.get("/{user_id}", response_model=PublicUserProfileResponse)
