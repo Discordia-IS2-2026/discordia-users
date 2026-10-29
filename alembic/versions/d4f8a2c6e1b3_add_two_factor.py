@@ -1,7 +1,7 @@
 """add two factor (TOTP) tables
 
 Revision ID: d4f8a2c6e1b3
-Revises: c1a4e7f9b2d5
+Revises: d2e5f8a1c3b6
 Create Date: 2026-10-27
 
 """
@@ -13,7 +13,9 @@ from sqlalchemy.dialects import postgresql
 
 
 revision: str = "d4f8a2c6e1b3"
-down_revision: Union[str, Sequence[str], None] = "c1a4e7f9b2d5"
+# Después del login con Google (d2e5f8a1c3b6): las dos colgaban de c1a4e7f9b2d5 y
+# quedaban dos heads, con lo que "alembic upgrade head" fallaba.
+down_revision: Union[str, Sequence[str], None] = "d2e5f8a1c3b6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
