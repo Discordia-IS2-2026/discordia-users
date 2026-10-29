@@ -92,3 +92,11 @@ class RateLimitUnavailable(Exception):
 class TwoFactorNotEnabled(Exception):
     """El usuario no tiene el 2FA activo (o pendiente, segun la accion)."""
     pass
+
+class InvalidGoogleToken(Exception):
+    """El ID token de Google es invalido, expiro, no es para esta app o su email no esta verificado."""
+    pass
+
+class IdentityProviderUnavailable(Exception):
+    """No se pudo contactar a Google para validar el token (CA3)."""
+    pass

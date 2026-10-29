@@ -46,6 +46,8 @@ from app.core.exceptions import (
     TooManyAttempts,
     RateLimitUnavailable,
     TwoFactorNotEnabled,
+    InvalidGoogleToken,
+    IdentityProviderUnavailable,
 )
 from app.core.exception_handler import (
     email_already_exists_handler,
@@ -69,6 +71,8 @@ from app.core.exception_handler import (
     too_many_attempts_handler,
     rate_limit_unavailable_handler,
     two_factor_not_enabled_handler,
+    invalid_google_token_handler,
+    identity_provider_unavailable_handler,
 )
 from fastapi.exceptions import RequestValidationError
 
@@ -126,6 +130,8 @@ app.add_exception_handler(MfaTokenInvalid, mfa_token_invalid_handler)
 app.add_exception_handler(TooManyAttempts, too_many_attempts_handler)
 app.add_exception_handler(RateLimitUnavailable, rate_limit_unavailable_handler)
 app.add_exception_handler(TwoFactorNotEnabled, two_factor_not_enabled_handler)
+app.add_exception_handler(InvalidGoogleToken, invalid_google_token_handler)
+app.add_exception_handler(IdentityProviderUnavailable, identity_provider_unavailable_handler)
 
 
 @app.get("/")

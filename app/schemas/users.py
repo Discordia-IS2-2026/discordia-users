@@ -7,6 +7,7 @@ from pydantic import (
     ConfigDict,
 )
 from datetime import datetime
+from typing import Literal
 import uuid
 from app.models.models import UserRole, UserStatus
 from app.core.validators import validate_password_strength
@@ -38,6 +39,45 @@ class AuthSession(BaseModel):
     access_token: str
     refresh_token: str
     expires_in: int
+
+
+class GoogleLoginRequest(BaseModel):
+    id_token: str = Field(min_length=1)
+
+
+class GoogleAuthenticated(BaseModel):
+    """CA1/CA2: la identidad ya tenia cuenta (o se vinculo por email)."""
+
+    status: Literal["authenticated"] = "authenticated"
+    session: AuthSession
+
+
+class GoogleUsernameRequired(BaseModel):
+    """Primer login con Google sin cuenta previa: falta elegir el nombre de usuario."""
+
+    status: Literal["username_required"] = "username_required"
+    signup_token: str
+    email: str
+    suggested_name: str
+    avatar_url: str | None
+
+
+class GoogleUsernameRequest(BaseModel):
+    signup_token: str = Field(min_length=1)
+    name: str = Field(min_length=1, max_length=255)
+
+    @field_validator("name")
+    @classmethod
+    def validator_name(cls, name: str) -> str:
+        name = name.strip()
+        if not name:
+            raise ValueError("El nombre de usuario no puede estar vacío")
+        return name
+
+
+class UsernameAvailability(BaseModel):
+    name: str
+    available: bool
 
 
 class LoginRequest(BaseModel):

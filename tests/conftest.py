@@ -33,6 +33,7 @@ TEST_DATABASE_URL = (
 TABLES_TO_TRUNCATE = (
     "mfa_recovery_codes",
     "user_mfa",
+    "federated_identities",
     "refresh_tokens",
     "password_reset_tokens",
     "users",

@@ -30,6 +30,7 @@ class TokenType(str, Enum):
     # Paso intermedio del login con 2FA: solo sirve para POST /auth/login/2fa. Los
     # endpoints autenticados (aca y en el gateway y los servicios) exigen "access".
     mfa = "mfa"
+    google_signup = "google_signup"
 
 def _create_token(user_id: str, role :str, token_type: TokenType, expires: timedelta, ):
     now = datetime.now()
@@ -65,6 +66,23 @@ def create_mfa_token(user_id, *, issued_at: float, expires_in: int) -> tuple[str
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm), jti
 
+
+def create_google_signup_token(subject: str, email: str, picture: str | None):
+    """Token corto que habilita POST /auth/google/complete despues del primer
+    login con Google: prueba que el ID token ya se valido, sin tener que
+    mandarlo de nuevo (puede vencer mientras el usuario elige su nombre).
+    """
+    now = datetime.now()
+    payload = {
+        "sub": subject,
+        "email": email,
+        "picture": picture,
+        "type": TokenType.google_signup.value,
+        "iat": int(now.timestamp()),
+        "exp": int((now + timedelta(minutes=settings.google_signup_token_expire_minutes)).timestamp()),
+        "jti": str(uuid.uuid4()),
+    }
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)igin/dev
 
 def decode_token(token: str, expected_type: TokenType):
     """Valida firma + expiracion + que `type` sea el esperado.
