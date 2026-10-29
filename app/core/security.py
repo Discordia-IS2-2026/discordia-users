@@ -82,8 +82,8 @@ def create_google_signup_token(subject: str, email: str, picture: str | None):
         "exp": int((now + timedelta(minutes=settings.google_signup_token_expire_minutes)).timestamp()),
         "jti": str(uuid.uuid4()),
     }
-    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)igin/dev
-
+    return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
+    
 def decode_token(token: str, expected_type: TokenType):
     """Valida firma + expiracion + que `type` sea el esperado.
  
