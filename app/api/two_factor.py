@@ -10,6 +10,7 @@ from app.core.dependencies import get_current_user_id
 from app.core.exceptions import (
     InvalidPassword,
     InvalidTwoFactorCode,
+    PasswordRequired,
     TooManyAttempts,
     TwoFactorAlreadyEnabled,
     TwoFactorNotEnabled,
@@ -67,9 +68,17 @@ async def _register_manage_failure(user_id) -> None:
     await rate_limit.register_failure(_manage_key(user_id), MANAGE_WINDOW_SECONDS)
 
 
-async def _require_password(user: User, password: str, action: str) -> None:
+async def _require_password(user: User, password: str, action: str, purpose: str) -> None:
     """Vuelve a pedir la contrasena para una accion sobre el 2FA. Mal: 403 (nunca
-    401, ver InvalidPassword) y cuenta como fallo para el limite por cuenta."""
+    401, ver InvalidPassword) y cuenta como fallo para el limite por cuenta.
+
+    Una cuenta sin contrasena (creada con Google) recibe 409: no hay nada que comparar,
+    asi que no es un intento fallido. `purpose` completa su mensaje."""
+    if user.password_hash is None:
+        logger.info(f"{action} de 2FA rechazado: cuenta sin contrasena: user_id={user.id}")
+        raise PasswordRequired(
+            f"Para {purpose}, primero definí una contraseña con 'Olvidé mi contraseña'."
+        )
     await _check_manage_limit(user.id)
     if not verify_password(password, user.password_hash):
         await _register_manage_failure(user.id)
@@ -115,7 +124,7 @@ async def _get_two_factor_for_update(db: AsyncSession, user_id) -> UserTwoFactor
     responses={
         401: {"model": ProblemDetail, "description": "Sin sesion o token invalido."},
         403: {"model": ProblemDetail, "description": "Contrasena incorrecta."},
-        409: {"model": ProblemDetail, "description": "El 2FA ya esta activo."},
+        409: {"model": ProblemDetail, "description": "El 2FA ya esta activo, o la cuenta no tiene contrasena (password-required)."},
         429: {"model": ProblemDetail, "description": "Demasiados intentos fallidos (con Retry-After)."},
         503: {"model": ProblemDetail, "description": "No se pudo verificar el limite de intentos."},
     },
@@ -129,7 +138,9 @@ async def setup_two_factor(
     """Empieza la activacion: genera un secreto nuevo y lo deja pendiente hasta que
     se confirme con un codigo. Un setup anterior sin confirmar se reemplaza."""
     user = await _get_user(db, current_user_id)
-    await _require_password(user, request.password, "Setup")
+    await _require_password(
+        user, request.password, "Setup", "activar la verificación en dos pasos"
+    )
 
     two_factor = await _get_two_factor_for_update(db, user.id)
     if two_factor and two_factor.status == TwoFactorStatus.active:
@@ -225,7 +236,7 @@ async def confirm_two_factor(
     responses={
         401: {"model": ProblemDetail, "description": "Sin sesion o token invalido."},
         403: {"model": ProblemDetail, "description": "Contrasena incorrecta."},
-        409: {"model": ProblemDetail, "description": "El 2FA no esta activo."},
+        409: {"model": ProblemDetail, "description": "El 2FA no esta activo, o la cuenta no tiene contrasena (password-required)."},
         429: {"model": ProblemDetail, "description": "Demasiados intentos fallidos (con Retry-After)."},
         503: {"model": ProblemDetail, "description": "No se pudo verificar el limite de intentos."},
     },
@@ -238,7 +249,9 @@ async def regenerate_recovery_codes(
     """Reemplaza todos los codigos de recuperacion (usados o no) por 10 nuevos y los
     devuelve una sola vez. Todo en una transaccion."""
     user = await _get_user(db, current_user_id)
-    await _require_password(user, request.password, "Regenerar codigos")
+    await _require_password(
+        user, request.password, "Regenerar codigos", "regenerar los códigos de recuperación"
+    )
 
     two_factor = await _get_two_factor_for_update(db, user.id)
     if not two_factor or two_factor.status != TwoFactorStatus.active:
@@ -259,7 +272,7 @@ async def regenerate_recovery_codes(
     responses={
         401: {"model": ProblemDetail, "description": "Sin sesion o token invalido."},
         403: {"model": ProblemDetail, "description": "Contrasena incorrecta."},
-        409: {"model": ProblemDetail, "description": "No hay 2FA activo ni pendiente."},
+        409: {"model": ProblemDetail, "description": "No hay 2FA activo ni pendiente, o la cuenta no tiene contrasena (password-required)."},
         429: {"model": ProblemDetail, "description": "Demasiados intentos fallidos (con Retry-After)."},
         503: {"model": ProblemDetail, "description": "No se pudo verificar el limite de intentos."},
     },
@@ -273,7 +286,9 @@ async def disable_two_factor(
     codigos de recuperacion en una transaccion; el proximo login ya no pide codigo.
     No cierra otras sesiones (fuera de alcance, ver plan)."""
     user = await _get_user(db, current_user_id)
-    await _require_password(user, request.password, "Desactivar")
+    await _require_password(
+        user, request.password, "Desactivar", "desactivar la verificación en dos pasos"
+    )
 
     two_factor = await _get_two_factor_for_update(db, user.id)
     if not two_factor:

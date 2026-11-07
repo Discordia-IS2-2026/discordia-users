@@ -39,6 +39,7 @@ from app.core.exceptions import (
     AlreadySuspendedError,
     NotSuspendedError,
     InvalidPassword,
+    PasswordRequired,
     TwoFactorAlreadyEnabled,
     TwoFactorSetupNotPending,
     InvalidTwoFactorCode,
@@ -64,6 +65,7 @@ from app.core.exception_handler import (
     already_suspended_handler,
     not_suspended_handler,
     invalid_password_handler,
+    password_required_handler,
     two_factor_already_enabled_handler,
     two_factor_setup_not_pending_handler,
     invalid_two_factor_code_handler,
@@ -123,6 +125,7 @@ app.add_exception_handler(TargetIsStaffError, target_is_staff_handler)
 app.add_exception_handler(AlreadySuspendedError, already_suspended_handler)
 app.add_exception_handler(NotSuspendedError, not_suspended_handler)
 app.add_exception_handler(InvalidPassword, invalid_password_handler)
+app.add_exception_handler(PasswordRequired, password_required_handler)
 app.add_exception_handler(TwoFactorAlreadyEnabled, two_factor_already_enabled_handler)
 app.add_exception_handler(TwoFactorSetupNotPending, two_factor_setup_not_pending_handler)
 app.add_exception_handler(InvalidTwoFactorCode, invalid_two_factor_code_handler)

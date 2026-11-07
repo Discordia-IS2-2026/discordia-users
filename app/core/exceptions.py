@@ -58,6 +58,13 @@ class InvalidPassword(Exception):
     si falla, cierra la sesion; un error de tipeo no tiene que desloguear."""
     pass
 
+class PasswordRequired(Exception):
+    """La accion pide la contrasena y la cuenta no tiene (se creo con Google)."""
+
+    def __init__(self, detail: str):
+        super().__init__(detail)
+        self.detail = detail
+
 class TwoFactorAlreadyEnabled(Exception):
     """El usuario ya tiene el 2FA activo."""
     pass

@@ -21,6 +21,7 @@ from app.core.exceptions import (
     AlreadySuspendedError,
     NotSuspendedError,
     InvalidPassword,
+    PasswordRequired,
     TwoFactorAlreadyEnabled,
     TwoFactorSetupNotPending,
     InvalidTwoFactorCode,
@@ -270,6 +271,19 @@ async def invalid_password_handler(request: Request, exc: InvalidPassword) -> JS
             "title": "Invalid password",
             "status": 403,
             "detail": "La contraseña es incorrecta.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def password_required_handler(request: Request, exc: PasswordRequired) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/password-required",
+            "title": "Password required",
+            "status": 409,
+            "detail": exc.detail,
             "instance": str(request.url),
         },
     )
