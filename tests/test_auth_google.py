@@ -607,28 +607,56 @@ class TestSuspendidaConGoogle:
         assert response.json()["type"] == "https://api.discordia.com/problems/account-suspended"
 
 
-class TestDosPasosEnCuentaSinContrasena:
+class TestDosPasosEnCuentaSoloDeGoogle:
+    SETUP_DETAIL = (
+        "Tu cuenta usa Google para iniciar sesión. Para protegerla con verificación en "
+        "dos pasos, activala en tu cuenta de Google."
+    )
+    MANAGE_DETAIL = (
+        "Tu cuenta usa Google para iniciar sesión y no tiene verificación en dos pasos de "
+        "Discordia. Para protegerla, activala en tu cuenta de Google."
+    )
+
     @pytest.mark.parametrize(
-        ("path", "purpose"),
+        ("path", "detail"),
         [
-            ("/auth/2fa/setup", "activar la verificación en dos pasos"),
-            ("/auth/2fa/recovery-codes", "regenerar los códigos de recuperación"),
-            ("/auth/2fa/disable", "desactivar la verificación en dos pasos"),
+            ("/auth/2fa/setup", SETUP_DETAIL),
+            ("/auth/2fa/recovery-codes", MANAGE_DETAIL),
+            ("/auth/2fa/disable", MANAGE_DETAIL),
         ],
     )
-    async def test_responde_409_sin_tocar_nada(self, client, db_session, path, purpose):
+    async def test_responde_409_federated_account_sin_tocar_nada(
+        self, client, db_session, path, detail
+    ):
         _, created = await _create_google_account(client)
 
         response = await client.post(path, headers=_auth(created), json={"password": VALID_PASSWORD})
 
         assert response.status_code == 409
         body = response.json()
-        assert body["type"] == "https://api.discordia.com/problems/password-required"
-        assert body["detail"] == f"Para {purpose}, primero definí una contraseña con 'Olvidé mi contraseña'."
+        assert body["type"] == "https://api.discordia.com/problems/federated-account"
+        assert body["title"] == "Federated account"
+        assert body["detail"] == detail
+        assert "Olvidé mi contraseña" not in body["detail"]
         assert (await db_session.execute(select(UserTwoFactor))).scalars().first() is None
         user = await db_session.get(User, uuid.UUID(created["user"]["id"]))
         assert user.password_hash is None
         assert await rate_limit.failures(_manage_key(user.id)) == 0
+
+    async def test_el_409_no_consume_el_limite_aunque_se_repita(self, client):
+        _, created = await _create_google_account(client)
+
+        for _ in range(12):
+            response = await client.post(
+                "/auth/2fa/setup", headers=_auth(created), json={"password": VALID_PASSWORD}
+            )
+            assert response.status_code == 409
+
+    async def test_el_openapi_documenta_el_409(self, client):
+        paths = (await client.get("/openapi.json")).json()["paths"]
+
+        for path in ("/auth/2fa/setup", "/auth/2fa/recovery-codes", "/auth/2fa/disable"):
+            assert "federated-account" in paths[path]["post"]["responses"]["409"]["description"]
 
     async def test_al_definir_una_contrasena_puede_activar_el_2fa(self, client, db_session, clock):
         _, created = await _create_google_account(client)
@@ -639,3 +667,69 @@ class TestDosPasosEnCuentaSinContrasena:
         await _enable_two_factor(client, created, clock)
 
         assert (await _google_login(client, _id_token())).json()["status"] == "mfa_required"
+
+
+class TestHasPassword:
+    async def _me(self, client, session):
+        response = await client.get("/users/me", headers=_auth(session))
+        assert response.status_code == 200
+        return response.json()
+
+    async def test_cuenta_con_contrasena(self, client):
+        registered = await _register(client)
+
+        assert (await self._me(client, registered))["has_password"] is True
+
+    async def test_cuenta_con_contrasena_vinculada_a_google(self, client):
+        await _register(client)
+        session = (await _google_login(client, _id_token())).json()["session"]
+
+        assert (await self._me(client, session))["has_password"] is True
+
+    async def test_cuenta_solo_de_google(self, client):
+        _, created = await _create_google_account(client)
+
+        assert (await self._me(client, created))["has_password"] is False
+
+    async def test_pasa_a_true_al_definir_una_contrasena(self, client, db_session):
+        _, created = await _create_google_account(client)
+        user = await db_session.get(User, uuid.UUID(created["user"]["id"]))
+        user.password_hash = hash_password(VALID_PASSWORD)
+        await db_session.commit()
+
+        assert (await self._me(client, created))["has_password"] is True
+
+    async def test_put_me_tambien_lo_trae(self, client):
+        _, created = await _create_google_account(client)
+
+        response = await client.put(
+            "/users/me",
+            headers=_auth(created),
+            json={"name": "ana_dev", "bio": None, "avatar_url": None},
+        )
+
+        assert response.status_code == 200
+        assert response.json()["has_password"] is False
+
+    async def test_no_aparece_en_perfiles_de_otros(self, client):
+        _, google_account = await _create_google_account(client)
+        other = await _register(client, email="otro@test.com", name="otro")
+        google_id = google_account["user"]["id"]
+
+        public = await client.get(f"/users/{google_id}", headers=_auth(other))
+        lookup = await client.get("/users", params={"ids": google_id}, headers=_auth(other))
+
+        assert public.status_code == 200
+        assert "has_password" not in public.json()
+        assert "two_factor_enabled" not in public.json()
+        assert lookup.status_code == 200
+        assert [profile["id"] for profile in lookup.json()] == [google_id]
+        assert all("has_password" not in profile for profile in lookup.json())
+
+    async def test_el_openapi_lo_documenta_solo_en_el_perfil_propio(self, client):
+        schemas = (await client.get("/openapi.json")).json()["components"]["schemas"]
+
+        assert schemas["UserProfileResponse"]["properties"]["has_password"]["type"] == "boolean"
+        assert "description" in schemas["UserProfileResponse"]["properties"]["has_password"]
+        assert "has_password" not in schemas["PublicUserResponse"]["properties"]
+        assert "has_password" not in schemas["PublicUserProfileResponse"]["properties"]

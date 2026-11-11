@@ -20,14 +20,17 @@ router_users = APIRouter(prefix="/users", tags=["Users"])
 
 
 async def _own_profile(db: AsyncSession, user: User) -> UserProfileResponse:
-    """Perfil propio: los datos del usuario mas el estado de su 2FA."""
+    """Perfil propio: los datos del usuario, el estado de su 2FA y si tiene contraseña."""
     status = (
         await db.execute(
             select(UserTwoFactor.status).where(UserTwoFactor.user_id == user.id)
         )
     ).scalar_one_or_none()
     return UserProfileResponse.model_validate(user).model_copy(
-        update={"two_factor_enabled": status == TwoFactorStatus.active}
+        update={
+            "two_factor_enabled": status == TwoFactorStatus.active,
+            "has_password": user.password_hash is not None,
+        }
     )
 
 MAX_IDS_PER_REQUEST = 100

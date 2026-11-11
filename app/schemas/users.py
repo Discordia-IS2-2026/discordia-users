@@ -138,6 +138,15 @@ class UserProfileResponse(BaseModel):
     # Solo en el perfil propio (no en los publicos): si tiene la verificacion en dos
     # pasos activa. No sale de la fila de users: lo completa el endpoint.
     two_factor_enabled: bool = False
+    # Solo en el perfil propio: si la cuenta tiene contraseña de Discordia. False en las
+    # cuentas solo de Google, que no usan el 2FA de Discordia. Lo completa el endpoint.
+    has_password: bool = Field(
+        default=False,
+        description=(
+            "Solo en el perfil propio. false en las cuentas creadas con Google sin "
+            "contraseña: no usan el 2FA de Discordia (delegan el segundo factor en Google)."
+        ),
+    )
 
 
 class PublicUserResponse(BaseModel):

@@ -58,8 +58,9 @@ class InvalidPassword(Exception):
     si falla, cierra la sesion; un error de tipeo no tiene que desloguear."""
     pass
 
-class PasswordRequired(Exception):
-    """La accion pide la contrasena y la cuenta no tiene (se creo con Google)."""
+class FederatedAccount(Exception):
+    """La cuenta es solo de Google (sin contrasena): el segundo factor lo da Google,
+    no el 2FA de Discordia (ver ADR-0002)."""
 
     def __init__(self, detail: str):
         super().__init__(detail)
