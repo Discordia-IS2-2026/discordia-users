@@ -11,8 +11,8 @@ import secrets
 import time
 from datetime  import datetime, timedelta, timezone
 from app.models.models import User, RefreshToken, PasswordResetToken, UserStatus, FederatedIdentity
-from app.schemas.users import CreateUserRequest, CreateUserResponse, AuthSession, LoginRequest, LogoutRequest, RefreshRequest, RefreshResponse, ForgotPasswordRequest, ResetPasswordRequest, MessageResponse, GoogleLoginRequest, GoogleAuthenticated, GoogleUsernameRequired, GoogleUsernameRequest, UsernameAvailability
-from app.core.security import verify_password, hash_password, create_access_token, create_refresh_token, decode_token, TokenType, hash_token, create_google_signup_token
+from app.schemas.users import CreateUserRequest, AuthSession, LoginRequest, LogoutRequest, RefreshRequest, RefreshResponse, ForgotPasswordRequest, ResetPasswordRequest, MessageResponse, GoogleLoginRequest, GoogleAuthenticated, GoogleUsernameRequired, GoogleUsernameRequest, UsernameAvailability
+from app.core.security import verify_password, hash_password, create_access_token, decode_token, TokenType, hash_token, create_google_signup_token
 from app.core.google import GOOGLE_PROVIDER, GoogleIdentity, verify_google_id_token
 from app.core.exceptions import  EmailAlreadyExists, UsernameAlreadyExists, InvalidCredentials, InvalidTokenError, PasswordResetTokenInvalid, TooManyPasswordResetRequests, AccountSuspended
 from app.core.email import send_password_reset_email
@@ -31,6 +31,7 @@ from app.core.two_factor import (
 )
 from app.models.models import MfaRecoveryCode, TwoFactorStatus, UserTwoFactor
 from app.schemas.two_factor import (
+    GoogleMfaRequired,
     LoginTwoFactorRequest,
     LoginTwoFactorResponse,
     MfaChallengeResponse,
@@ -393,41 +394,21 @@ async def reset_password(request: ResetPasswordRequest, db: AsyncSession = Depen
 
 ### Login con Google
 
-async def _create_session(db: AsyncSession, user: User) -> AuthSession:
-    """Emite access + refresh token igual que /auth/login y hace commit."""
-    access_token = create_access_token(user.id, user.role)
-    refresh_token = create_refresh_token(user.id, user.role)
-    payload_token_refresh = decode_token(refresh_token, TokenType.refresh)
-
-    db.add(RefreshToken(
-        user_id=user.id,
-        token_hash=hash_token(refresh_token),
-        expires_at=datetime.fromtimestamp(payload_token_refresh["exp"], tz=timezone.utc),
-    ))
-    await db.commit()
-    await db.refresh(user)
-
-    return AuthSession(
-        user=CreateUserResponse.model_validate(user),
-        access_token=access_token,
-        refresh_token=refresh_token,
-        expires_in=settings.access_token_expire_minutes * 60,
-    )
-
-
 async def _find_or_link_google_user(db: AsyncSession, subject: str, email: str) -> User | None:
     """Busca la cuenta de una identidad de Google.
 
     1. Si la identidad ya estaba vinculada, devuelve ese usuario.
     2. CA2: si hay una cuenta con el mismo email, vincula la identidad a esa cuenta
-       (sin pedir la contraseña: Google ya verifico el email).
+       (sin pedir la contraseña: Google ya verifico el email). El vinculo se commitea
+       aca: con 2FA activo no se emite sesion, y sin commit se perderia. No da acceso
+       por si solo, porque todo login con Google termina en complete_authentication.
     3. Si no hay nada, devuelve None: hay que crear la cuenta (CA1).
     """
-    query = select(User).join(FederatedIdentity).where(
+    identity_query = select(User).join(FederatedIdentity).where(
         FederatedIdentity.provider == GOOGLE_PROVIDER,
         FederatedIdentity.provider_subject == subject,
     )
-    user = (await db.execute(query)).scalars().first()
+    user = (await db.execute(identity_query)).scalars().first()
     if user:
         return user
 
@@ -441,10 +422,28 @@ async def _find_or_link_google_user(db: AsyncSession, subject: str, email: str) 
         logger.warning(f"Login con Google rechazado: cuenta suspendida id={user.id}")
         raise AccountSuspended()
 
-    db.add(FederatedIdentity(user_id=user.id, provider=GOOGLE_PROVIDER, provider_subject=subject, email=email))
-    await db.flush()
-    logger.info(f"Identidad de Google vinculada a cuenta existente: id={user.id}")
+    user_id = user.id  # despues del commit los objetos quedan expirados
+    db.add(FederatedIdentity(user_id=user_id, provider=GOOGLE_PROVIDER, provider_subject=subject, email=email))
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Otro request vinculo la misma identidad entre la busqueda y el insert.
+        await db.rollback()
+        return (await db.execute(identity_query)).scalars().one()
+    await db.refresh(user)
+    logger.info(f"Identidad de Google vinculada a cuenta existente: id={user_id}")
     return user
+
+
+async def _authenticate_google_user(db: AsyncSession, user: User) -> AuthSession | MfaChallengeResponse:
+    """Termina un login con Google como el de contraseña: suspension y 2FA incluidos."""
+    user_id = user.id
+    result = await complete_authentication(db, user)
+    if isinstance(result, MfaChallengeResponse):
+        logger.info(f"Login con Google: se pide el segundo factor: user_id={user_id}")
+    else:
+        logger.info(f"Login con Google exitoso: id={user_id}")
+    return result
 
 
 async def _is_name_taken(db: AsyncSession, name: str) -> bool:
@@ -467,8 +466,19 @@ def _decode_signup_token(signup_token: str) -> dict:
     return decode_token(signup_token, TokenType.google_signup)
 
 
-@router_auth.post("/google", response_model=GoogleAuthenticated | GoogleUsernameRequired)
+@router_auth.post(
+    "/google",
+    response_model=GoogleAuthenticated | GoogleUsernameRequired | GoogleMfaRequired,
+    responses={
+        401: {"model": ProblemDetail, "description": "ID token de Google invalido."},
+        403: {"model": ProblemDetail, "description": "Cuenta suspendida."},
+        503: {"model": ProblemDetail, "description": "No se pudo contactar a Google."},
+    },
+)
 async def login_with_google(request: GoogleLoginRequest, db: AsyncSession = Depends(get_db)):
+    """Login con Google. `status` indica el resultado: `authenticated` (la sesion),
+    `username_required` (primer ingreso: falta elegir el nombre) o `mfa_required`
+    (2FA activo: completar con POST /auth/login/2fa, igual que /auth/login)."""
     # La descarga de las claves de Google es bloqueante (urllib).
     identity = await run_in_threadpool(verify_google_id_token, request.id_token)
 
@@ -484,13 +494,10 @@ async def login_with_google(request: GoogleLoginRequest, db: AsyncSession = Depe
             avatar_url=identity.picture,
         )
 
-    if user.status == UserStatus.suspended:
-        logger.warning(f"Login con Google rechazado: cuenta suspendida id={user.id}")
-        raise AccountSuspended()
-
-    session = await _create_session(db, user)
-    logger.info(f"Login con Google exitoso: id={user.id}")
-    return GoogleAuthenticated(session=session)
+    result = await _authenticate_google_user(db, user)
+    if isinstance(result, MfaChallengeResponse):
+        return GoogleMfaRequired(mfa_token=result.mfa_token, expires_in=result.expires_in)
+    return GoogleAuthenticated(session=result)
 
 
 @router_auth.post("/google/username-check")
@@ -500,8 +507,20 @@ async def check_google_username(request: GoogleUsernameRequest, db: AsyncSession
     return UsernameAvailability(name=request.name, available=not await _is_name_taken(db, request.name))
 
 
-@router_auth.post("/google/complete", status_code=201)
+@router_auth.post(
+    "/google/complete",
+    status_code=201,
+    response_model=AuthSession | MfaChallengeResponse,
+    responses={
+        401: {"model": ProblemDetail, "description": "Signup token invalido o vencido."},
+        403: {"model": ProblemDetail, "description": "Cuenta suspendida."},
+        409: {"model": ProblemDetail, "description": "El nombre de usuario ya esta en uso."},
+    },
+)
 async def complete_google_signup(request: GoogleUsernameRequest, db: AsyncSession = Depends(get_db)):
+    """Crea la cuenta y devuelve la sesion. Si la identidad o el email ya tienen cuenta
+    se entra a esa cuenta, con las mismas respuestas que /auth/login: la sesion o, con
+    2FA activo, { mfa_required, mfa_token, expires_in }."""
     payload = _decode_signup_token(request.signup_token)
     subject, email = payload["sub"], payload["email"]
 
@@ -509,9 +528,7 @@ async def complete_google_signup(request: GoogleUsernameRequest, db: AsyncSessio
     # registro con contraseña en otra pestaña), se entra a esa cuenta.
     user = await _find_or_link_google_user(db, subject, email)
     if user is not None:
-        if user.status == UserStatus.suspended:
-            raise AccountSuspended()
-        return await _create_session(db, user)
+        return await _authenticate_google_user(db, user)
 
     if await _is_name_taken(db, request.name):
         logger.warning(f"Alta con Google con username en uso: {request.name}")
@@ -529,8 +546,9 @@ async def complete_google_signup(request: GoogleUsernameRequest, db: AsyncSessio
         user = await _find_or_link_google_user(db, subject, email)
         if user is None:
             raise
-        return await _create_session(db, user)
+        return await _authenticate_google_user(db, user)
 
-    session = await _create_session(db, user)
-    logger.info(f"Usuario registrado con Google: id={user.id}")
+    user_id = user.id
+    session = await complete_authentication(db, user)
+    logger.info(f"Usuario registrado con Google: id={user_id}")
     return session

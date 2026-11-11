@@ -10,6 +10,7 @@ from app.core.dependencies import get_current_user_id
 from app.core.exceptions import (
     InvalidPassword,
     InvalidTwoFactorCode,
+    FederatedAccount,
     TooManyAttempts,
     TwoFactorAlreadyEnabled,
     TwoFactorNotEnabled,
@@ -67,9 +68,28 @@ async def _register_manage_failure(user_id) -> None:
     await rate_limit.register_failure(_manage_key(user_id), MANAGE_WINDOW_SECONDS)
 
 
-async def _require_password(user: User, password: str, action: str) -> None:
+# Cuentas solo de Google: el segundo factor lo da Google (ver ADR-0002). Los clientes
+# no ofrecen estas acciones (GET /users/me trae has_password); esto es para quien
+# llame a la API directo.
+FEDERATED_SETUP_DETAIL = (
+    "Tu cuenta usa Google para iniciar sesión. Para protegerla con verificación en "
+    "dos pasos, activala en tu cuenta de Google."
+)
+FEDERATED_MANAGE_DETAIL = (
+    "Tu cuenta usa Google para iniciar sesión y no tiene verificación en dos pasos de "
+    "Discordia. Para protegerla, activala en tu cuenta de Google."
+)
+
+
+async def _require_password(user: User, password: str, action: str, federated_detail: str) -> None:
     """Vuelve a pedir la contrasena para una accion sobre el 2FA. Mal: 403 (nunca
-    401, ver InvalidPassword) y cuenta como fallo para el limite por cuenta."""
+    401, ver InvalidPassword) y cuenta como fallo para el limite por cuenta.
+
+    Una cuenta solo de Google (sin contrasena) recibe 409 federated-account con
+    `federated_detail`: no hay nada que comparar, asi que no es un intento fallido."""
+    if user.password_hash is None:
+        logger.info(f"{action} de 2FA rechazado: cuenta solo de Google: user_id={user.id}")
+        raise FederatedAccount(federated_detail)
     await _check_manage_limit(user.id)
     if not verify_password(password, user.password_hash):
         await _register_manage_failure(user.id)
@@ -115,7 +135,7 @@ async def _get_two_factor_for_update(db: AsyncSession, user_id) -> UserTwoFactor
     responses={
         401: {"model": ProblemDetail, "description": "Sin sesion o token invalido."},
         403: {"model": ProblemDetail, "description": "Contrasena incorrecta."},
-        409: {"model": ProblemDetail, "description": "El 2FA ya esta activo."},
+        409: {"model": ProblemDetail, "description": "El 2FA ya esta activo, o la cuenta es solo de Google (federated-account)."},
         429: {"model": ProblemDetail, "description": "Demasiados intentos fallidos (con Retry-After)."},
         503: {"model": ProblemDetail, "description": "No se pudo verificar el limite de intentos."},
     },
@@ -129,7 +149,7 @@ async def setup_two_factor(
     """Empieza la activacion: genera un secreto nuevo y lo deja pendiente hasta que
     se confirme con un codigo. Un setup anterior sin confirmar se reemplaza."""
     user = await _get_user(db, current_user_id)
-    await _require_password(user, request.password, "Setup")
+    await _require_password(user, request.password, "Setup", FEDERATED_SETUP_DETAIL)
 
     two_factor = await _get_two_factor_for_update(db, user.id)
     if two_factor and two_factor.status == TwoFactorStatus.active:
@@ -225,7 +245,7 @@ async def confirm_two_factor(
     responses={
         401: {"model": ProblemDetail, "description": "Sin sesion o token invalido."},
         403: {"model": ProblemDetail, "description": "Contrasena incorrecta."},
-        409: {"model": ProblemDetail, "description": "El 2FA no esta activo."},
+        409: {"model": ProblemDetail, "description": "El 2FA no esta activo, o la cuenta es solo de Google (federated-account)."},
         429: {"model": ProblemDetail, "description": "Demasiados intentos fallidos (con Retry-After)."},
         503: {"model": ProblemDetail, "description": "No se pudo verificar el limite de intentos."},
     },
@@ -238,7 +258,9 @@ async def regenerate_recovery_codes(
     """Reemplaza todos los codigos de recuperacion (usados o no) por 10 nuevos y los
     devuelve una sola vez. Todo en una transaccion."""
     user = await _get_user(db, current_user_id)
-    await _require_password(user, request.password, "Regenerar codigos")
+    await _require_password(
+        user, request.password, "Regenerar codigos", FEDERATED_MANAGE_DETAIL
+    )
 
     two_factor = await _get_two_factor_for_update(db, user.id)
     if not two_factor or two_factor.status != TwoFactorStatus.active:
@@ -259,7 +281,7 @@ async def regenerate_recovery_codes(
     responses={
         401: {"model": ProblemDetail, "description": "Sin sesion o token invalido."},
         403: {"model": ProblemDetail, "description": "Contrasena incorrecta."},
-        409: {"model": ProblemDetail, "description": "No hay 2FA activo ni pendiente."},
+        409: {"model": ProblemDetail, "description": "No hay 2FA activo ni pendiente, o la cuenta es solo de Google (federated-account)."},
         429: {"model": ProblemDetail, "description": "Demasiados intentos fallidos (con Retry-After)."},
         503: {"model": ProblemDetail, "description": "No se pudo verificar el limite de intentos."},
     },
@@ -273,7 +295,7 @@ async def disable_two_factor(
     codigos de recuperacion en una transaccion; el proximo login ya no pide codigo.
     No cierra otras sesiones (fuera de alcance, ver plan)."""
     user = await _get_user(db, current_user_id)
-    await _require_password(user, request.password, "Desactivar")
+    await _require_password(user, request.password, "Desactivar", FEDERATED_MANAGE_DETAIL)
 
     two_factor = await _get_two_factor_for_update(db, user.id)
     if not two_factor:

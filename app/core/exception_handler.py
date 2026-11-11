@@ -21,6 +21,7 @@ from app.core.exceptions import (
     AlreadySuspendedError,
     NotSuspendedError,
     InvalidPassword,
+    FederatedAccount,
     TwoFactorAlreadyEnabled,
     TwoFactorSetupNotPending,
     InvalidTwoFactorCode,
@@ -270,6 +271,19 @@ async def invalid_password_handler(request: Request, exc: InvalidPassword) -> JS
             "title": "Invalid password",
             "status": 403,
             "detail": "La contraseña es incorrecta.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def federated_account_handler(request: Request, exc: FederatedAccount) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/federated-account",
+            "title": "Federated account",
+            "status": 409,
+            "detail": exc.detail,
             "instance": str(request.url),
         },
     )

@@ -47,6 +47,13 @@ class MfaChallengeResponse(BaseModel):
     expires_in: int
 
 
+class GoogleMfaRequired(MfaChallengeResponse):
+    """POST /auth/google con 2FA activo: el mismo desafio que /auth/login, con el
+    `status` que distingue las respuestas de ese endpoint."""
+
+    status: Literal["mfa_required"] = "mfa_required"
+
+
 class LoginTwoFactorRequest(BaseModel):
     mfa_token: str = Field(min_length=1, max_length=2048)
     # TOTP de 6 digitos o codigo de recuperacion (XXXX-XXXX-XXXX-XXXX; tambien sin

@@ -58,6 +58,14 @@ class InvalidPassword(Exception):
     si falla, cierra la sesion; un error de tipeo no tiene que desloguear."""
     pass
 
+class FederatedAccount(Exception):
+    """La cuenta es solo de Google (sin contrasena): el segundo factor lo da Google,
+    no el 2FA de Discordia (ver ADR-0002)."""
+
+    def __init__(self, detail: str):
+        super().__init__(detail)
+        self.detail = detail
+
 class TwoFactorAlreadyEnabled(Exception):
     """El usuario ya tiene el 2FA activo."""
     pass

@@ -81,15 +81,25 @@ uso. Todos los endpoints están en el OpenAPI (`/docs`).
    recuperación la respuesta trae `recovery_code_used: true` y
    `recovery_codes_remaining`. El `mfa_token` vence a los 5 minutos y es de un solo uso.
 
+El login con Google pide el mismo segundo paso: `POST /auth/google` responde
+`{ status: "mfa_required", mfa_required: true, mfa_token, expires_in }`, y
+`POST /auth/google/complete`, si entra a una cuenta existente con 2FA, `{ mfa_required,
+mfa_token, expires_in }`. Se completa también con `POST /auth/login/2fa`.
+
 **Administrar** (con sesión, vuelven a pedir la contraseña):
 - `POST /auth/2fa/recovery-codes { password }` → 10 códigos nuevos (los anteriores
   dejan de servir).
 - `POST /auth/2fa/disable { password }` → 204: desactiva el 2FA (o cancela un setup
   pendiente).
 
-El perfil propio (`GET /users/me`) trae `two_factor_enabled`.
+El perfil propio (`GET /users/me`) trae `two_factor_enabled` y `has_password` (`false` en
+las cuentas solo de Google: los clientes no les ofrecen el 2FA de Discordia).
 
 **Errores y límites:**
+- Cuenta solo de Google (sin contraseña) en setup, recovery-codes o disable → 409
+  `federated-account`: esas cuentas no usan el 2FA de Discordia, delegan el segundo
+  factor en Google (ver `docs/adr/ADR-0002-2fa-login-federado.md`). No cuenta como
+  intento fallido.
 - Contraseña incorrecta → 403 `invalid-password` y código incorrecto → 400
   `invalid-mfa-code` (nunca 401: en los clientes un 401 con sesión dispara el
   refresh). El único 401 propio del 2FA es `mfa-token-invalid`, en
