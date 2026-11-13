@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import DateTime, Enum as SqlEnum, ForeignKey, Index, String, func, text
+from sqlalchemy import BigInteger, DateTime, Enum as SqlEnum, ForeignKey, Index, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
 import enum
 from datetime import datetime, timezone
@@ -22,6 +22,12 @@ class UserStatus(str, enum.Enum):
     suspended = "suspended"
 
 
+class TwoFactorStatus(str, enum.Enum):
+    # Sin fila en user_mfa = el usuario no tiene 2FA.
+    pending = "pending"  # setup hecho, falta confirmar con un codigo
+    active = "active"
+
+
 class TimestampMixin:
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -40,7 +46,9 @@ class User(Base, TimestampMixin):
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    # NULL en las cuentas creadas con un proveedor externo (Google): no tienen
+    # contraseña hasta que la definan con "olvidé mi contraseña".
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     role: Mapped[UserRole] = mapped_column(
         SqlEnum(
             UserRole,
@@ -54,8 +62,18 @@ class User(Base, TimestampMixin):
     )
     bio: Mapped[str | None] = mapped_column(String(190), nullable=True)
     avatar_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    # Estado personalizado: texto corto que el usuario elige mostrar junto a su
+    # nombre (CA1). NULL cuando no configuro uno (CA2) o lo elimino (CA3).
+    custom_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Emoji opcional que acompana al estado, como en Discord. NULL si no eligio uno.
+    custom_status_emoji: Mapped[str | None] = mapped_column(
+        String(32), nullable=True
+    )
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
+        back_populates="user"
+    )
+    federated_identities: Mapped[list["FederatedIdentity"]] = relationship(
         back_populates="user"
     )
     # campos para la suspensión:
@@ -135,3 +153,84 @@ class PasswordResetToken(Base, TimestampMixin):
         if self.used_at is not None:
             return False
         return self.expires_at > datetime.now(timezone.utc)
+
+
+class UserTwoFactor(Base, TimestampMixin):
+    """Segundo factor (TOTP) de un usuario: una fila por usuario con 2FA pendiente o
+    activo. Desactivar el 2FA borra la fila (y sus codigos de recuperacion)."""
+
+    __tablename__ = "user_mfa"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    status: Mapped[TwoFactorStatus] = mapped_column(
+        SqlEnum(
+            TwoFactorStatus,
+            name="two_factor_status",
+            native_enum=True,
+            values_callable=lambda e: [m.value for m in e],
+        ),
+        nullable=False,
+    )
+    # Secreto TOTP cifrado con Fernet (TOTP_ENCRYPTION_KEY), nunca en claro. Mientras
+    # esta pendiente es el del setup; al confirmar pasa a ser el activo.
+    secret_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    # Cuando se hizo el setup: el pendiente vence pasado un rato (lo valida confirm).
+    setup_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    enabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Ultimo paso TOTP (unix_time // 30) aceptado: un codigo de ese paso o de uno
+    # anterior ya no vale (anti-repeticion).
+    last_used_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+class MfaRecoveryCode(Base):
+    """Codigo de recuperacion de un solo uso. Solo se guarda su hash."""
+
+    __tablename__ = "mfa_recovery_codes"
+    __table_args__ = (Index("ix_mfa_recovery_codes_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    used_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
+class FederatedIdentity(Base, TimestampMixin):
+    """Identidad de un proveedor externo (Google) vinculada a un usuario.
+
+    Se identifica por (provider, provider_subject): el `sub` del ID token es
+    estable aunque el usuario cambie el email de su cuenta de Google.
+    """
+
+    __tablename__ = "federated_identities"
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_subject", name="uq_federated_identities_provider_subject"),
+        Index("ix_federated_identities_user_id", "user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Email que informo el proveedor al vincular; solo de referencia.
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="federated_identities")

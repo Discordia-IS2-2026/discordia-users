@@ -13,12 +13,24 @@ from app.core.exceptions import (
     UsernameAlreadyExists,
     InvalidCredentials,
     UserNotFound,
+    ProfileUnavailable,
     StaffOnlyError,
     AccountSuspended,
     SelfSuspensionError,
     TargetIsStaffError,
     AlreadySuspendedError,
     NotSuspendedError,
+    InvalidPassword,
+    FederatedAccount,
+    TwoFactorAlreadyEnabled,
+    TwoFactorSetupNotPending,
+    InvalidTwoFactorCode,
+    MfaTokenInvalid,
+    TooManyAttempts,
+    RateLimitUnavailable,
+    TwoFactorNotEnabled,
+    InvalidGoogleToken,
+    IdentityProviderUnavailable,
 )
 from app.core.security import InvalidTokenError
 
@@ -148,6 +160,21 @@ async def user_not_found_handler(request: Request, exc: UserNotFound) -> JSONRes
     )
 
 
+async def profile_unavailable_handler(
+    request: Request, exc: ProfileUnavailable
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={
+            "type": "https://api.discordia.com/problems/profile-unavailable",
+            "title": "Profile unavailable",
+            "status": 404,
+            "detail": "El perfil no está disponible.",
+            "instance": str(request.url),
+        },
+    )
+
+
 async def staff_only_handler(request: Request, exc: StaffOnlyError) -> JSONResponse:
     return JSONResponse(
         status_code=403,
@@ -231,6 +258,166 @@ async def not_suspended_handler(
             "title": "Conflict",
             "status": 409,
             "detail": "La cuenta no está suspendida.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def invalid_password_handler(request: Request, exc: InvalidPassword) -> JSONResponse:
+    return JSONResponse(
+        status_code=403,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-password",
+            "title": "Invalid password",
+            "status": 403,
+            "detail": "La contraseña es incorrecta.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def federated_account_handler(request: Request, exc: FederatedAccount) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/federated-account",
+            "title": "Federated account",
+            "status": 409,
+            "detail": exc.detail,
+            "instance": str(request.url),
+        },
+    )
+
+
+async def two_factor_already_enabled_handler(
+    request: Request, exc: TwoFactorAlreadyEnabled
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/mfa-already-enabled",
+            "title": "Two-factor authentication already enabled",
+            "status": 409,
+            "detail": "La verificación en dos pasos ya está activada.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def two_factor_setup_not_pending_handler(
+    request: Request, exc: TwoFactorSetupNotPending
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/mfa-setup-not-pending",
+            "title": "No pending two-factor setup",
+            "status": 409,
+            "detail": exc.detail,
+            "instance": str(request.url),
+        },
+    )
+
+
+async def invalid_two_factor_code_handler(
+    request: Request, exc: InvalidTwoFactorCode
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=400,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-mfa-code",
+            "title": "Invalid two-factor code",
+            "status": 400,
+            "detail": "El código no es válido o ya se usó.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def mfa_token_invalid_handler(request: Request, exc: MfaTokenInvalid) -> JSONResponse:
+    # 401 sin riesgo para los clientes: /auth/login/2fa no lleva Authorization, asi que
+    # no dispara el refresh ni cierra ninguna sesion.
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/mfa-token-invalid",
+            "title": "Invalid MFA token",
+            "status": 401,
+            "detail": "La verificación venció o ya no es válida. Iniciá sesión de nuevo.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def too_many_attempts_handler(request: Request, exc: TooManyAttempts) -> JSONResponse:
+    return JSONResponse(
+        status_code=429,
+        headers={"Retry-After": str(exc.retry_after)},
+        content={
+            "type": "https://api.discordia.com/problems/too-many-attempts",
+            "title": "Too many attempts",
+            "status": 429,
+            "detail": "Demasiados intentos fallidos. Esperá unos minutos antes de volver a intentar.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def rate_limit_unavailable_handler(
+    request: Request, exc: RateLimitUnavailable
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "type": "https://api.discordia.com/problems/temporarily-unavailable",
+            "title": "Temporarily unavailable",
+            "status": 503,
+            "detail": "No pudimos verificar el código en este momento. Intentá de nuevo en unos minutos.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def two_factor_not_enabled_handler(
+    request: Request, exc: TwoFactorNotEnabled
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=409,
+        content={
+            "type": "https://api.discordia.com/problems/mfa-not-enabled",
+            "title": "Two-factor authentication not enabled",
+            "status": 409,
+            "detail": "No tenés la verificación en dos pasos activada.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def invalid_google_token_handler(
+    request: Request, exc: InvalidGoogleToken
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/invalid-google-token",
+            "title": "Invalid Google token",
+            "status": 401,
+            "detail": "No pudimos validar tu cuenta de Google. Intentá de nuevo.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def identity_provider_unavailable_handler(
+    request: Request, exc: IdentityProviderUnavailable
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "type": "https://api.discordia.com/problems/identity-provider-unavailable",
+            "title": "Identity provider unavailable",
+            "status": 503,
+            "detail": "Google no está respondiendo. Podés ingresar con tu email y contraseña.",
             "instance": str(request.url),
         },
     )

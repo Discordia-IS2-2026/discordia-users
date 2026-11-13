@@ -30,7 +30,14 @@ TEST_DATABASE_URL = (
     f"@{settings.db_host}:{settings.db_port}/{TEST_DB_NAME}"
 )
 
-TABLES_TO_TRUNCATE = ("refresh_tokens", "password_reset_tokens", "users")
+TABLES_TO_TRUNCATE = (
+    "mfa_recovery_codes",
+    "user_mfa",
+    "federated_identities",
+    "refresh_tokens",
+    "password_reset_tokens",
+    "users",
+)
 
 
 async def _create_test_database_if_missing() -> None:
@@ -101,9 +108,14 @@ async def db_session(test_sessionmaker):
 
 
 @pytest_asyncio.fixture
-async def client(test_sessionmaker):
+async def client(test_engine: AsyncEngine):
+    # La app usa una sesion configurada como la de produccion (app/db/session.py, con
+    # expire_on_commit=True por defecto): asi los tests detectan accesos a objetos
+    # expirados despues de un commit. db_session, para inspeccionar, sigue sin expirar.
+    app_sessionmaker = async_sessionmaker(bind=test_engine, autocommit=False, autoflush=False)
+
     async def _override_get_db():
-        async with test_sessionmaker() as session:
+        async with app_sessionmaker() as session:
             yield session
 
     app.dependency_overrides[get_db] = _override_get_db
