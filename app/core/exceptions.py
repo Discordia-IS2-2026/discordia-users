@@ -108,3 +108,28 @@ class InvalidGoogleToken(Exception):
 class IdentityProviderUnavailable(Exception):
     """No se pudo contactar a Google para validar el token (CA3)."""
     pass
+
+
+class SpotifyDisabled(Exception):
+    """La integracion con Spotify no esta habilitada o configurada."""
+    pass
+
+
+class SpotifyOAuthStateInvalid(Exception):
+    """El `state` del callback no existe, ya se uso o expiro."""
+    pass
+
+
+class SpotifyOAuthError(Exception):
+    """El proveedor rechazo el canje del codigo o la cuenta no se pudo vincular."""
+    pass
+
+
+class ConnectionNotFound(Exception):
+    """El usuario no tiene una conexion con ese proveedor."""
+    pass
+
+
+class InternalServiceUnauthorized(Exception):
+    """Falta o no coincide el header x-internal-token de un endpoint interno."""
+    pass
