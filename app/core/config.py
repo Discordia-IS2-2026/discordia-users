@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # Vida del token que permite elegir el nombre de usuario despues del primer login con Google.
     google_signup_token_expire_minutes: int = Field(default=15, validation_alias="GOOGLE_SIGNUP_TOKEN_EXPIRE_MINUTES")
 
+    # Emails de las cuentas de servicio (bot de musica), separados por coma. Al
+    # registrarse, loguearse o renovar la sesion, esas cuentas quedan marcadas como
+    # bot (users.is_bot) y su access token lleva el claim "bot": true. Vacio = ninguna.
+    bot_account_emails: str = Field(default="", validation_alias="BOT_ACCOUNT_EMAILS")
+
     redis_url: str = Field(validation_alias="REDIS_URL")
 
     # Clave Fernet con la que se cifra el secreto TOTP de cada usuario (2FA). Si se
@@ -71,6 +76,12 @@ class Settings(BaseSettings):
     @property
     def google_client_id_list(self) -> list[str]:
         return [client_id.strip() for client_id in self.google_client_ids.split(",") if client_id.strip()]
+
+    @property
+    def bot_account_email_set(self) -> frozenset[str]:
+        return frozenset(
+            email.strip().lower() for email in self.bot_account_emails.split(",") if email.strip()
+        )
 
     @property
     def db_url(self) -> str:
