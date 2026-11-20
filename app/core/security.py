@@ -32,7 +32,7 @@ class TokenType(str, Enum):
     mfa = "mfa"
     google_signup = "google_signup"
 
-def _create_token(user_id: str, role :str, token_type: TokenType, expires: timedelta, ):
+def _create_token(user_id: str, role :str, token_type: TokenType, expires: timedelta, extra: dict | None = None):
     now = datetime.now()
     payload = {
         "sub": user_id,
@@ -41,12 +41,15 @@ def _create_token(user_id: str, role :str, token_type: TokenType, expires: timed
         "iat": int(now.timestamp()),
         "exp": int((now + expires).timestamp()),
         "jti": str(uuid.uuid4()),
+        **(extra or {}),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
-def create_access_token(user_id: int, role: str):
-
-    return _create_token(str(user_id), role, TokenType.access, timedelta(minutes=settings.access_token_expire_minutes))
+def create_access_token(user_id: int, role: str, *, is_bot: bool = False):
+    """`bot: true` solo en las cuentas de servicio. En las demas el claim no
+    aparece, asi que los tokens de usuarios no cambian."""
+    extra = {"bot": True} if is_bot else None
+    return _create_token(str(user_id), role, TokenType.access, timedelta(minutes=settings.access_token_expire_minutes), extra)
 
 def create_refresh_token(user_id: int, role: str):
 

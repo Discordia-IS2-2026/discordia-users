@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import BigInteger, DateTime, Enum as SqlEnum, ForeignKey, Index, String, Text, UniqueConstraint, func, text
+from sqlalchemy import BigInteger, Boolean, DateTime, Enum as SqlEnum, ForeignKey, Index, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
 import enum
 from datetime import datetime, timezone
@@ -68,6 +68,12 @@ class User(Base, TimestampMixin):
     # Emoji opcional que acompana al estado, como en Discord. NULL si no eligio uno.
     custom_status_emoji: Mapped[str | None] = mapped_column(
         String(32), nullable=True
+    )
+    # Cuenta de servicio (bot de musica): viaja como claim "bot" en el access token
+    # para que los servicios la traten distinto (p. ej. voz: varios canales a la vez).
+    # No se elige al registrarse: se marca por configuracion (BOT_ACCOUNT_EMAILS).
+    is_bot: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
     )
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
