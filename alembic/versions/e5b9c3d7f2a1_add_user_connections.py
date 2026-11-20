@@ -1,7 +1,7 @@
 """add user connections (Spotify)
 
 Revision ID: e5b9c3d7f2a1
-Revises: d4f8a2c6e1b3
+Revises: e7b1c4d9a2f3
 Create Date: 2026-11-20
 
 """
@@ -13,7 +13,7 @@ from sqlalchemy.dialects import postgresql
 
 
 revision: str = "e5b9c3d7f2a1"
-down_revision: Union[str, Sequence[str], None] = "d4f8a2c6e1b3"
+down_revision: Union[str, Sequence[str], None] = "e7b1c4d9a2f3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

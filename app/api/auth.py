@@ -18,7 +18,7 @@ from app.core.exceptions import  EmailAlreadyExists, UsernameAlreadyExists, Inva
 from app.core.email import send_password_reset_email
 from app.core.redis_client import revoke_user_sessions
 from app.core import rate_limit
-from app.core.auth_session import complete_authentication, issue_session
+from app.core.auth_session import complete_authentication, issue_session, sync_bot_flag
 from app.core.exceptions import InvalidTwoFactorCode, MfaTokenInvalid, TooManyAttempts
 from app.core.two_factor import (
     Clock,
@@ -297,7 +297,14 @@ async def refresh(request: RefreshRequest, db: AsyncSession = Depends(get_db)):
         logger.warning(f"Refresh rechazado: cuenta suspendida id={payload['sub']}")
         raise AccountSuspended()
 
-    access_token = create_access_token(payload["sub"], payload["rol"])
+    # El claim "bot" sale de la base y no del refresh token: asi una cuenta marcada
+    # como bot despues del login lo recibe en la proxima renovacion.
+    # Se lee antes del commit: despues el objeto queda expirado y leerlo haria IO.
+    marked = sync_bot_flag(user)
+    is_bot = user.is_bot
+    if marked:
+        await db.commit()
+    access_token = create_access_token(payload["sub"], payload["rol"], is_bot=is_bot)
 
     logger.info(f"Sesion renovada: id={payload['sub']}")
 

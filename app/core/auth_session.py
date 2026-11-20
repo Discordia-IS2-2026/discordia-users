@@ -30,13 +30,28 @@ from app.schemas.users import AuthSession, CreateUserResponse
 logger = logging.getLogger(__name__)
 
 
+def sync_bot_flag(user: User) -> bool:
+    """Marca como bot la cuenta si su email esta en BOT_ACCOUNT_EMAILS.
+
+    Solo marca, nunca desmarca: sacar un email de la lista no convierte la cuenta
+    en una de usuario (eso se hace a mano en la base). Devuelve True si la cambio;
+    el commit lo hace quien llama.
+    """
+    if user.is_bot or user.email.lower() not in settings.bot_account_email_set:
+        return False
+    user.is_bot = True
+    logger.info(f"Cuenta marcada como bot por configuracion: id={user.id}")
+    return True
+
+
 async def issue_session(db: AsyncSession, user: User) -> AuthSession:
     """Emite access + refresh para `user`, guarda el refresh (hasheado) y commitea.
 
     No verifica nada: solo se llama cuando la identidad ya esta probada por completo
     (registro, login sin 2FA, o login con el segundo factor ya validado).
     """
-    access_token = create_access_token(user.id, user.role)
+    sync_bot_flag(user)
+    access_token = create_access_token(user.id, user.role, is_bot=user.is_bot)
     refresh_token = create_refresh_token(user.id, user.role)
     payload_token_refresh = decode_token(refresh_token, TokenType.refresh)
 
