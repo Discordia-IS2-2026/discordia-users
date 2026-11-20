@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import BigInteger, DateTime, Enum as SqlEnum, ForeignKey, Index, String, Text, UniqueConstraint, func, text
+from sqlalchemy import BigInteger, Boolean, DateTime, Enum as SqlEnum, ForeignKey, Index, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
 import enum
 from datetime import datetime, timezone
@@ -26,6 +26,15 @@ class TwoFactorStatus(str, enum.Enum):
     # Sin fila en user_mfa = el usuario no tiene 2FA.
     pending = "pending"  # setup hecho, falta confirmar con un codigo
     active = "active"
+
+
+class ConnectionStatus(str, enum.Enum):
+    # La conexión funciona: hay refresh token y se puede pedir un access token.
+    active = "active"
+    # El usuario revocó el acceso en Spotify (invalid_grant): tiene que reconectar.
+    needs_reauth = "needs_reauth"
+    # Falla temporal (por ejemplo, Spotify respondió 403 o hubo un error de red).
+    error = "error"
 
 
 class TimestampMixin:
@@ -76,6 +85,7 @@ class User(Base, TimestampMixin):
     federated_identities: Mapped[list["FederatedIdentity"]] = relationship(
         back_populates="user"
     )
+    connections: Mapped[list["UserConnection"]] = relationship(back_populates="user")
     # campos para la suspensión:
     status: Mapped[UserStatus] = mapped_column(
         SqlEnum(
@@ -234,3 +244,56 @@ class FederatedIdentity(Base, TimestampMixin):
     email: Mapped[str] = mapped_column(String(320), nullable=False)
 
     user: Mapped["User"] = relationship(back_populates="federated_identities")
+
+
+class UserConnection(Base, TimestampMixin):
+    """Cuenta externa vinculada a un usuario (por ahora, Spotify).
+
+    El refresh token se guarda cifrado con Fernet (SPOTIFY_TOKEN_ENCRYPTION_KEY),
+    nunca en claro. El access token no se persiste en Postgres: se cachea en Redis
+    con TTL corto y lo pide discordia-presence a los endpoints internos.
+    """
+
+    __tablename__ = "user_connections"
+    __table_args__ = (
+        UniqueConstraint("user_id", "provider", name="uq_user_connections_user_provider"),
+        Index(
+            "ix_user_connections_provider_provider_user_id",
+            "provider",
+            "provider_user_id",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    provider_user_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    refresh_token_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    scopes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    # CA3: el usuario decide si su actividad se muestra a los demas.
+    show_activity: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    status: Mapped[ConnectionStatus] = mapped_column(
+        SqlEnum(
+            ConnectionStatus,
+            name="connection_status",
+            native_enum=True,
+            values_callable=lambda e: [m.value for m in e],
+        ),
+        nullable=False,
+        default=ConnectionStatus.active,
+        server_default=ConnectionStatus.active.value,
+    )
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    connected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    user: Mapped["User"] = relationship(back_populates="connections")
+

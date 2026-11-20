@@ -7,6 +7,11 @@ from app.core.exceptions import (
     InvalidCredentials,
     PasswordResetTokenInvalid,
     TooManyPasswordResetRequests,
+    SpotifyDisabled,
+    SpotifyOAuthStateInvalid,
+    SpotifyOAuthError,
+    ConnectionNotFound,
+    InternalServiceUnauthorized,
 )
 from app.core.exceptions import (
     EmailAlreadyExists,
@@ -418,6 +423,82 @@ async def identity_provider_unavailable_handler(
             "title": "Identity provider unavailable",
             "status": 503,
             "detail": "Google no está respondiendo. Podés ingresar con tu email y contraseña.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def spotify_disabled_handler(
+    request: Request, exc: SpotifyDisabled
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=503,
+        content={
+            "type": "https://api.discordia.com/problems/spotify-disabled",
+            "title": "Spotify no disponible",
+            "status": 503,
+            "detail": "La integración con Spotify no está habilitada.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def spotify_oauth_state_invalid_handler(
+    request: Request, exc: SpotifyOAuthStateInvalid
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=400,
+        content={
+            "type": "https://api.discordia.com/problems/spotify-oauth-state-invalid",
+            "title": "Solicitud de Spotify inválida",
+            "status": 400,
+            "detail": "La conexión con Spotify venció o ya se usó. Empezá de nuevo.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def spotify_oauth_error_handler(
+    request: Request, exc: SpotifyOAuthError
+) -> JSONResponse:
+    detail = str(exc) or "No pudimos vincular tu cuenta de Spotify."
+    return JSONResponse(
+        status_code=502,
+        content={
+            "type": "https://api.discordia.com/problems/spotify-oauth-error",
+            "title": "Spotify no respondió",
+            "status": 502,
+            "detail": detail,
+            "instance": str(request.url),
+        },
+    )
+
+
+async def connection_not_found_handler(
+    request: Request, exc: ConnectionNotFound
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=404,
+        content={
+            "type": "https://api.discordia.com/problems/connection-not-found",
+            "title": "Conexión no encontrada",
+            "status": 404,
+            "detail": "No tenés esa cuenta vinculada.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def internal_service_unauthorized_handler(
+    request: Request, exc: InternalServiceUnauthorized
+) -> JSONResponse:
+    return JSONResponse(
+        status_code=401,
+        content={
+            "type": "https://api.discordia.com/problems/internal-service-unauthorized",
+            "title": "No autorizado",
+            "status": 401,
+            "detail": "Token de servicio inválido.",
             "instance": str(request.url),
         },
     )

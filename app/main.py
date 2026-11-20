@@ -4,6 +4,7 @@ from app.api.auth import router_auth
 from app.api.users import router_users
 from app.api.admin_users import router_admin
 from app.api.two_factor import router_two_factor
+from app.api.connections import router_connections, router_internal_spotify
 
 app = FastAPI()
 import logging
@@ -49,6 +50,11 @@ from app.core.exceptions import (
     TwoFactorNotEnabled,
     InvalidGoogleToken,
     IdentityProviderUnavailable,
+    SpotifyDisabled,
+    SpotifyOAuthStateInvalid,
+    SpotifyOAuthError,
+    ConnectionNotFound,
+    InternalServiceUnauthorized,
 )
 from app.core.exception_handler import (
     email_already_exists_handler,
@@ -75,6 +81,11 @@ from app.core.exception_handler import (
     two_factor_not_enabled_handler,
     invalid_google_token_handler,
     identity_provider_unavailable_handler,
+    spotify_disabled_handler,
+    spotify_oauth_state_invalid_handler,
+    spotify_oauth_error_handler,
+    connection_not_found_handler,
+    internal_service_unauthorized_handler,
 )
 from fastapi.exceptions import RequestValidationError
 
@@ -83,6 +94,10 @@ logger = logging.getLogger(__name__)
 
 app.include_router(router_health)
 app.include_router(router_auth)
+# Connections ANTES de users: /users/connections debe matchear antes que
+# /users/{user_id} (que espera un UUID).
+app.include_router(router_connections)
+app.include_router(router_internal_spotify)
 app.include_router(router_users)
 app.include_router(router_admin)
 app.include_router(router_two_factor)
@@ -135,6 +150,11 @@ app.add_exception_handler(RateLimitUnavailable, rate_limit_unavailable_handler)
 app.add_exception_handler(TwoFactorNotEnabled, two_factor_not_enabled_handler)
 app.add_exception_handler(InvalidGoogleToken, invalid_google_token_handler)
 app.add_exception_handler(IdentityProviderUnavailable, identity_provider_unavailable_handler)
+app.add_exception_handler(SpotifyDisabled, spotify_disabled_handler)
+app.add_exception_handler(SpotifyOAuthStateInvalid, spotify_oauth_state_invalid_handler)
+app.add_exception_handler(SpotifyOAuthError, spotify_oauth_error_handler)
+app.add_exception_handler(ConnectionNotFound, connection_not_found_handler)
+app.add_exception_handler(InternalServiceUnauthorized, internal_service_unauthorized_handler)
 
 
 @app.get("/")
