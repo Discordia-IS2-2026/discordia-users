@@ -46,7 +46,34 @@ class TestGetUsersByIds:
                 "avatar_url",
                 "custom_status",
                 "custom_status_emoji",
+                "is_bot",
             }
+            assert user["is_bot"] is False
+
+    async def test_marks_bot_accounts(self, client, db_session):
+        """El front ofrece los comandos del bot si algun miembro tiene is_bot."""
+        ana = await _register(client, "Ana", "lookup_bot_ana@test.com")
+        bot = await _register(client, "MusicBot", "lookup_bot@test.com")
+        fila = (
+            await db_session.execute(
+                select(User).where(User.id == uuid.UUID(bot["user"]["id"]))
+            )
+        ).scalars().first()
+        fila.is_bot = True
+        await db_session.commit()
+
+        response = await client.get(
+            "/users",
+            headers=_auth(ana),
+            params={"ids": f"{ana['user']['id']},{bot['user']['id']}"},
+        )
+
+        assert response.status_code == 200
+        is_bot_by_id = {user["id"]: user["is_bot"] for user in response.json()}
+        assert is_bot_by_id == {ana["user"]["id"]: False, bot["user"]["id"]: True}
+
+        perfil = await client.get(f"/users/{bot['user']['id']}", headers=_auth(ana))
+        assert perfil.json()["is_bot"] is True
 
     async def test_unknown_ids_are_omitted(self, client):
         ana = await _register(client, "Ana", "lookup_unknown@test.com")
