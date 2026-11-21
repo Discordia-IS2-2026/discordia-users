@@ -162,6 +162,9 @@ class PublicUserResponse(BaseModel):
     avatar_url: str | None
     custom_status: str | None
     custom_status_emoji: str | None
+    # Cuenta de servicio (bot de musica): el front la usa para ofrecer los
+    # comandos del bot al escribir el prefijo en un servidor donde esta.
+    is_bot: bool = False
 
 
 class PublicUserProfileResponse(BaseModel):
@@ -178,6 +181,7 @@ class PublicUserProfileResponse(BaseModel):
     bio: str | None
     custom_status: str | None
     custom_status_emoji: str | None
+    is_bot: bool = False
 
 
 class UpdateUserRequest(BaseModel):

@@ -52,6 +52,7 @@ class TestPublicProfile:
             "bio": "Descripcion publica",
             "custom_status": None,
             "custom_status_emoji": None,
+            "is_bot": False,
         }
         # CA2: el contrato publico no tiene campos privados ni de mensajeria.
         assert set(response.json()) == {
@@ -61,6 +62,7 @@ class TestPublicProfile:
             "bio",
             "custom_status",
             "custom_status_emoji",
+            "is_bot",
         }
 
     async def test_does_not_expose_email_or_private_fields(self, client):
