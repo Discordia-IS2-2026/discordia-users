@@ -84,6 +84,14 @@ class User(Base, TimestampMixin):
     is_bot: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    # Apariencia del cliente: tema predefinido ("default", "synthwave"...) o
+    # "custom", que usa los dos colores elegidos (hex #rrggbb). Va en la cuenta
+    # para que el tema siga al usuario en todos sus dispositivos.
+    theme: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="default", server_default="default"
+    )
+    custom_theme_accent: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    custom_theme_background: Mapped[str | None] = mapped_column(String(7), nullable=True)
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
         back_populates="user"
