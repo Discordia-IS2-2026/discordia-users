@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum as SqlEnum, ForeignKey, Index, String, Text, UniqueConstraint, func, text
+from sqlalchemy import BigInteger, Boolean, DateTime, Enum as SqlEnum, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import UUID
 import enum
 from datetime import datetime, timezone
@@ -92,6 +92,18 @@ class User(Base, TimestampMixin):
     )
     custom_theme_accent: Mapped[str | None] = mapped_column(String(7), nullable=True)
     custom_theme_background: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    # Sonidos del cliente: tono de llamada (y desde que segundo de la cancion
+    # arranca) y sonido de mensaje. Son ids del catalogo de los clientes
+    # (discordia-core); un id que el cliente no conoce vuelve al predeterminado.
+    call_ringtone: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="thunderstruck", server_default="thunderstruck"
+    )
+    call_ringtone_start: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    message_sound: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="pikmin", server_default="pikmin"
+    )
     refresh_tokens: Mapped[list["RefreshToken"]] = relationship(back_populates="user")
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
         back_populates="user"
