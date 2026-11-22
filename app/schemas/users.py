@@ -124,6 +124,53 @@ class ResetPasswordRequest(BaseModel):
         return self
 
 
+# Temas predefinidos del cliente, mas "custom" (acento y fondo elegidos por el
+# usuario). El cliente arma la paleta completa a partir de este id.
+ThemeId = Literal[
+    "default",
+    "crimson",
+    "pastel-pink",
+    "synthwave",
+    "fire",
+    "neon",
+    "frutiger-aero",
+    "spooky",
+    "christmas",
+    "custom",
+]
+HEX_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+
+
+class AppearanceResponse(BaseModel):
+    """Tema del cliente guardado en la cuenta (solo en el perfil propio)."""
+
+    theme: ThemeId = "default"
+    custom_accent: str | None = None
+    custom_background: str | None = None
+
+
+class UpdateAppearanceRequest(BaseModel):
+    """Elegir un tema. Con "custom" hay que mandar los dos colores (#rrggbb).
+
+    Los colores personalizados se conservan al pasar a un tema predefinido, asi
+    volver a "custom" recupera el ultimo que armo el usuario.
+    """
+
+    theme: ThemeId
+    custom_accent: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
+    custom_background: str | None = Field(default=None, pattern=HEX_COLOR_PATTERN)
+
+    @model_validator(mode="after")
+    def validator_custom_colors(self):
+        if self.theme == "custom" and (
+            self.custom_accent is None or self.custom_background is None
+        ):
+            raise ValueError(
+                "El tema personalizado necesita un color de acento y uno de fondo."
+            )
+        return self
+
+
 class UserProfileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -147,6 +194,8 @@ class UserProfileResponse(BaseModel):
             "contraseña: no usan el 2FA de Discordia (delegan el segundo factor en Google)."
         ),
     )
+    # Solo en el perfil propio: tema del cliente. Lo completa el endpoint.
+    appearance: AppearanceResponse = Field(default_factory=AppearanceResponse)
 
 
 class PublicUserResponse(BaseModel):

@@ -9,7 +9,9 @@ from app.db.session import get_db
 from app.core.dependencies import get_current_user_id
 from app.models.models import TwoFactorStatus, User, UserStatus, UserTwoFactor
 from app.schemas.users import (
+    AppearanceResponse,
     UserProfileResponse,
+    UpdateAppearanceRequest,
     UpdateUserRequest,
     PublicUserResponse,
     PublicUserProfileResponse,
@@ -30,7 +32,16 @@ async def _own_profile(db: AsyncSession, user: User) -> UserProfileResponse:
         update={
             "two_factor_enabled": status == TwoFactorStatus.active,
             "has_password": user.password_hash is not None,
+            "appearance": _appearance(user),
         }
+    )
+
+
+def _appearance(user: User) -> AppearanceResponse:
+    return AppearanceResponse(
+        theme=user.theme,
+        custom_accent=user.custom_theme_accent,
+        custom_background=user.custom_theme_background,
     )
 
 MAX_IDS_PER_REQUEST = 100
@@ -121,6 +132,34 @@ async def update_me(
     await db.refresh(user)
 
     return await _own_profile(db, user)
+
+
+@router_users.put("/me/appearance", response_model=AppearanceResponse)
+async def update_my_appearance(
+    request: UpdateAppearanceRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cambia el tema del cliente. Separado de PUT /users/me para que editar el
+    perfil (que reemplaza todos sus campos) no pise el tema elegido."""
+    query = select(User).where(User.id == current_user_id)
+    user = (await db.execute(query)).scalars().first()
+
+    if not user:
+        raise UserNotFound()
+
+    user.theme = request.theme
+    # Los colores se guardan si vienen; pasar a un tema predefinido sin mandarlos
+    # conserva el ultimo tema personalizado.
+    if request.custom_accent is not None:
+        user.custom_theme_accent = request.custom_accent.lower()
+    if request.custom_background is not None:
+        user.custom_theme_background = request.custom_background.lower()
+
+    await db.commit()
+    await db.refresh(user)
+
+    return _appearance(user)
 
 
 @router_users.get("/{user_id}", response_model=PublicUserProfileResponse)
