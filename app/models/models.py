@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
-from sqlalchemy import BigInteger, Boolean, DateTime, Enum as SqlEnum, ForeignKey, Index, String, Text, UniqueConstraint, func, text
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, Enum as SqlEnum, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 import enum
 from datetime import datetime, timezone
 import uuid
@@ -37,6 +37,13 @@ class ConnectionStatus(str, enum.Enum):
     error = "error"
 
 
+class FriendshipStatus(str, enum.Enum):
+    # Solicitud enviada por requester_id, todavia sin respuesta.
+    pending = "pending"
+    # Los dos son amigos. Rechazar, cancelar o eliminar borra la fila.
+    accepted = "accepted"
+
+
 class TimestampMixin:
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -48,7 +55,12 @@ class TimestampMixin:
 
 class User(Base, TimestampMixin):
     __tablename__ = "users"
-    __table_args__ = (Index("ix_users_email_lower", text("lower(email)"), unique=True),)
+    __table_args__ = (
+        Index("ix_users_email_lower", text("lower(email)"), unique=True),
+        # El nombre de usuario es unico sin distinguir mayusculas: "Ana" y "ana"
+        # serian la misma persona para quien manda una solicitud de amistad.
+        Index("ux_users_name_lower", text("lower(name)"), unique=True),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
@@ -311,3 +323,86 @@ class UserConnection(Base, TimestampMixin):
 
     user: Mapped["User"] = relationship(back_populates="connections")
 
+
+
+class Friendship(Base):
+    """Relacion de amistad entre dos usuarios (US Amigos).
+
+    Hay UNA sola fila por par, sin importar quien mando la solicitud: el par se
+    guarda ordenado (user_low_id < user_high_id) y forma la clave primaria. Asi
+    Postgres impide que A->B y B->A queden como dos solicitudes distintas: si se
+    cruzan, la segunda encuentra la fila de la primera y la acepta.
+
+    requester_id dice quien la mando, y con eso cada lado sabe si es una
+    solicitud entrante o saliente. Rechazar, cancelar o eliminar al amigo borra
+    la fila: no se guarda historial.
+    """
+
+    __tablename__ = "friendships"
+    __table_args__ = (
+        CheckConstraint("user_low_id < user_high_id", name="ck_friendships_ordered_pair"),
+        CheckConstraint(
+            "requester_id = user_low_id OR requester_id = user_high_id",
+            name="ck_friendships_requester_in_pair",
+        ),
+        # La PK cubre las busquedas por user_low_id; este indice, las del otro lado.
+        Index("ix_friendships_user_high_id", "user_high_id"),
+    )
+
+    user_low_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_high_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    requester_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    status: Mapped[FriendshipStatus] = mapped_column(
+        SqlEnum(
+            FriendshipStatus,
+            name="friendship_status",
+            native_enum=True,
+            values_callable=lambda e: [m.value for m in e],
+        ),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    @staticmethod
+    def pair(a: uuid.UUID, b: uuid.UUID) -> tuple[uuid.UUID, uuid.UUID]:
+        """El par ordenado igual que lo compara Postgres (uuid byte a byte)."""
+        return (a, b) if a.bytes < b.bytes else (b, a)
+
+    def other(self, user_id: uuid.UUID) -> uuid.UUID:
+        return self.user_high_id if self.user_low_id == user_id else self.user_low_id
+
+
+class OutboxEvent(Base):
+    """Evento de dominio pendiente de publicar en RabbitMQ (patron outbox).
+
+    Se inserta en la MISMA transaccion que el cambio que lo origina (por ejemplo,
+    una solicitud de amistad): o quedan los dos o ninguno. Despues, el relay de
+    app/core/events.py lo publica con confirmacion del broker y borra la fila.
+    Si RabbitMQ no esta, la fila espera y se reintenta con backoff: el request
+    HTTP nunca falla por el broker.
+    """
+
+    __tablename__ = "outbox_events"
+    __table_args__ = (Index("ix_outbox_events_pending", "next_retry_at", "created_at"),)
+
+    # Es el eventId del mensaje: los consumidores lo usan para descartar duplicados.
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    type: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    # clock_timestamp() y no now(): now() es la hora de inicio de la transaccion, y
+    # dos eventos de la misma transaccion empatarian en el orden de publicacion.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.clock_timestamp(), nullable=False
+    )
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    next_retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

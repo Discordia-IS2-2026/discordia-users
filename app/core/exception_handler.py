@@ -38,6 +38,7 @@ from app.core.exceptions import (
     IdentityProviderUnavailable,
 )
 from app.core.security import InvalidTokenError
+from app.core.exceptions import FriendshipError
 
 
 async def validation_exception_handler(
@@ -499,6 +500,21 @@ async def internal_service_unauthorized_handler(
             "title": "No autorizado",
             "status": 401,
             "detail": "Token de servicio inválido.",
+            "instance": str(request.url),
+        },
+    )
+
+
+async def friendship_error_handler(request: Request, exc: "FriendshipError") -> JSONResponse:
+    # Mismo formato problem+json que el resto del servicio, con `code` para el cliente.
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "type": f"https://api.discordia.com/problems/{exc.code.replace('_', '-')}",
+            "title": exc.code,
+            "status": exc.status_code,
+            "detail": exc.detail,
+            "code": exc.code,
             "instance": str(request.url),
         },
     )
