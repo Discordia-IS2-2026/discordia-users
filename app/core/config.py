@@ -79,6 +79,31 @@ class Settings(BaseSettings):
     # Vacio: no se exige (red interna de Docker, como en el resto de los servicios).
     internal_service_token: str = Field(default="", validation_alias="INTERNAL_SERVICE_TOKEN")
 
+    # Eventos de dominio por RabbitMQ (US Amigos). Los cambios se guardan en la
+    # tabla outbox_events y un relay en segundo plano los publica en un exchange
+    # topic. RABBITMQ_URL vacio = relay apagado: los eventos quedan esperando en
+    # la tabla y salen cuando se configure (nunca se pierden).
+    rabbitmq_url: str = Field(default="", validation_alias="RABBITMQ_URL")
+    rabbitmq_users_exchange: str = Field(
+        default="discordia.users", validation_alias="RABBITMQ_USERS_EXCHANGE"
+    )
+    rabbitmq_publish_timeout_seconds: float = Field(
+        default=5, validation_alias="RABBITMQ_PUBLISH_TIMEOUT_SECONDS"
+    )
+    outbox_poll_interval_seconds: float = Field(
+        default=1, validation_alias="OUTBOX_POLL_INTERVAL_SECONDS"
+    )
+
+    # Los bloqueos de mensajes directos son de discordia-messaging. Antes de crear
+    # o aceptar una solicitud de amistad se le pregunta (con el JWT del propio
+    # usuario) si alguno bloqueo al otro. Vacio = no se consulta (solo para
+    # desarrollo y tests); con URL, si messaging no responde la solicitud falla
+    # cerrada con 503.
+    messaging_service_url: str = Field(default="", validation_alias="MESSAGING_SERVICE_URL")
+    messaging_request_timeout_seconds: float = Field(
+        default=3, validation_alias="MESSAGING_REQUEST_TIMEOUT_SECONDS"
+    )
+
     db_user: str = Field(validation_alias="POSTGRES_USER")
     db_password: str = Field(validation_alias="POSTGRES_PASSWORD")
     db_name: str = Field(validation_alias="POSTGRES_DB")

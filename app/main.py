@@ -1,13 +1,55 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from app.api.health import router_health
+from app.api.friends import router_friends
+from app.core.config import settings
+from app.core.events import OutboxRelay, RabbitPublisher
+from app.db.session import AsyncSession as AppSessionmaker
 from app.api.auth import router_auth
 from app.api.users import router_users
 from app.api.admin_users import router_admin
 from app.api.two_factor import router_two_factor
 from app.api.connections import router_connections, router_internal_spotify
 
-app = FastAPI()
 import logging
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Arranca el relay del outbox (eventos a RabbitMQ) junto con la app.
+
+    Sin RABBITMQ_URL no arranca: los eventos quedan en outbox_events hasta que se
+    configure. Corre en el mismo proceso que uvicorn; con varias replicas cada
+    una corre su relay y FOR UPDATE SKIP LOCKED evita que publiquen la misma fila.
+    """
+    relay = None
+    if settings.rabbitmq_url:
+        relay = OutboxRelay(
+            AppSessionmaker,
+            RabbitPublisher(
+                settings.rabbitmq_url,
+                settings.rabbitmq_users_exchange,
+                settings.rabbitmq_publish_timeout_seconds,
+            ),
+            poll_interval_seconds=settings.outbox_poll_interval_seconds,
+        )
+        relay.start()
+        logging.getLogger(__name__).info(
+            "outbox_relay_started exchange=%s", settings.rabbitmq_users_exchange
+        )
+    else:
+        logging.getLogger(__name__).warning(
+            "outbox_relay_disabled: RABBITMQ_URL vacio, los eventos quedan en outbox_events"
+        )
+    try:
+        yield
+    finally:
+        if relay is not None:
+            await relay.stop()
+
+
+app = FastAPI(lifespan=lifespan)
 from app.core.logging import setup_logging
 from app.core.exceptions import (
     EmailAlreadyExists,
@@ -55,6 +97,7 @@ from app.core.exceptions import (
     SpotifyOAuthError,
     ConnectionNotFound,
     InternalServiceUnauthorized,
+    FriendshipError,
 )
 from app.core.exception_handler import (
     email_already_exists_handler,
@@ -86,6 +129,7 @@ from app.core.exception_handler import (
     spotify_oauth_error_handler,
     connection_not_found_handler,
     internal_service_unauthorized_handler,
+    friendship_error_handler,
 )
 from fastapi.exceptions import RequestValidationError
 
@@ -98,6 +142,8 @@ app.include_router(router_auth)
 # /users/{user_id} (que espera un UUID).
 app.include_router(router_connections)
 app.include_router(router_internal_spotify)
+# Amigos ANTES de users, por la misma razon que connections.
+app.include_router(router_friends)
 app.include_router(router_users)
 app.include_router(router_admin)
 app.include_router(router_two_factor)
@@ -155,6 +201,7 @@ app.add_exception_handler(SpotifyOAuthStateInvalid, spotify_oauth_state_invalid_
 app.add_exception_handler(SpotifyOAuthError, spotify_oauth_error_handler)
 app.add_exception_handler(ConnectionNotFound, connection_not_found_handler)
 app.add_exception_handler(InternalServiceUnauthorized, internal_service_unauthorized_handler)
+app.add_exception_handler(FriendshipError, friendship_error_handler)
 
 
 @app.get("/")

@@ -1,4 +1,6 @@
 agent-detector==2.0.0
+aio-pika==10.2.3
+aiormq==7.2.5
 alembic==1.20.0
 annotated-doc==0.0.5
 annotated-types==0.8.0
@@ -28,7 +30,10 @@ Mako==1.4.1
 markdown-it-py==4.2.0
 MarkupSafe==3.0.3
 mdurl==0.1.2
+multidict==7.2.1
+pamqp==5.0.0
 pycparser==3.0
+propcache==0.5.4
 pydantic==2.13.5
 pydantic-extra-types==2.11.1
 pydantic-settings==2.15.0
@@ -61,3 +66,4 @@ uvicorn==0.53.0
 uvloop==0.22.1
 watchfiles==1.2.0
 websockets==17.1
+yarl==1.25.1
