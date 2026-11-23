@@ -171,6 +171,31 @@ class UpdateAppearanceRequest(BaseModel):
         return self
 
 
+# Ids del catalogo de sonidos de los clientes (minusculas, numeros y guiones).
+# No se valida contra una lista fija: sumar un tono es tarea de los clientes, y
+# uno desconocido vuelve al predeterminado al reproducirse.
+SOUND_ID_PATTERN = r"^[a-z0-9]+(?:-[a-z0-9]+)*$"
+# La cancion mas larga del catalogo dura ~7 min; el cliente ajusta el inicio a
+# la duracion real.
+MAX_RINGTONE_START_SECONDS = 3600
+
+
+class SoundsResponse(BaseModel):
+    """Sonidos del cliente guardados en la cuenta (solo en el perfil propio)."""
+
+    call_ringtone: str = "thunderstruck"
+    call_ringtone_start: int = 0
+    message_sound: str = "pikmin"
+
+
+class UpdateSoundsRequest(BaseModel):
+    """Elegir el tono de llamada (y desde que segundo suena) y el sonido de mensaje."""
+
+    call_ringtone: str = Field(min_length=1, max_length=64, pattern=SOUND_ID_PATTERN)
+    call_ringtone_start: int = Field(default=0, ge=0, le=MAX_RINGTONE_START_SECONDS)
+    message_sound: str = Field(min_length=1, max_length=64, pattern=SOUND_ID_PATTERN)
+
+
 class UserProfileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -196,6 +221,8 @@ class UserProfileResponse(BaseModel):
     )
     # Solo en el perfil propio: tema del cliente. Lo completa el endpoint.
     appearance: AppearanceResponse = Field(default_factory=AppearanceResponse)
+    # Solo en el perfil propio: tono de llamada y sonido de mensaje.
+    sounds: SoundsResponse = Field(default_factory=SoundsResponse)
 
 
 class PublicUserResponse(BaseModel):

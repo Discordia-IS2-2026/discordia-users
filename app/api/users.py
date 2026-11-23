@@ -11,8 +11,10 @@ from app.core.dependencies import get_current_user_id
 from app.models.models import TwoFactorStatus, User, UserStatus, UserTwoFactor
 from app.schemas.users import (
     AppearanceResponse,
+    SoundsResponse,
     UserProfileResponse,
     UpdateAppearanceRequest,
+    UpdateSoundsRequest,
     UpdateUserRequest,
     PublicUserResponse,
     PublicUserProfileResponse,
@@ -34,6 +36,7 @@ async def _own_profile(db: AsyncSession, user: User) -> UserProfileResponse:
             "two_factor_enabled": status == TwoFactorStatus.active,
             "has_password": user.password_hash is not None,
             "appearance": _appearance(user),
+            "sounds": _sounds(user),
         }
     )
 
@@ -44,6 +47,14 @@ def _appearance(user: User) -> AppearanceResponse:
         custom_accent=user.custom_theme_accent,
         custom_background=user.custom_theme_background,
     )
+
+def _sounds(user: User) -> SoundsResponse:
+    return SoundsResponse(
+        call_ringtone=user.call_ringtone,
+        call_ringtone_start=user.call_ringtone_start,
+        message_sound=user.message_sound,
+    )
+
 
 MAX_IDS_PER_REQUEST = 100
 
@@ -177,6 +188,30 @@ async def update_my_appearance(
     await db.refresh(user)
 
     return _appearance(user)
+
+
+@router_users.put("/me/sounds", response_model=SoundsResponse)
+async def update_my_sounds(
+    request: UpdateSoundsRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cambia el tono de llamada y el sonido de mensaje. Separado de PUT /users/me
+    (igual que el tema) para que editar el perfil no pise los sonidos elegidos."""
+    query = select(User).where(User.id == current_user_id)
+    user = (await db.execute(query)).scalars().first()
+
+    if not user:
+        raise UserNotFound()
+
+    user.call_ringtone = request.call_ringtone
+    user.call_ringtone_start = request.call_ringtone_start
+    user.message_sound = request.message_sound
+
+    await db.commit()
+    await db.refresh(user)
+
+    return _sounds(user)
 
 
 @router_users.get("/{user_id}", response_model=PublicUserProfileResponse)
