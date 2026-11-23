@@ -138,7 +138,7 @@ deja un warning en el log.
 | Routing key | Cuándo | `payload` |
 |---|---|---|
 | `friend.request.created` | Solicitud nueva (no al repetirla) | `requesterId`, `addresseeId`, `createdAt` |
-| `friend.request.accepted` | Se aceptó, a mano o por solicitud cruzada | `requesterId` (quien la mandó), `addresseeId` (quien aceptó), `acceptedAt` |
+| `friend.request.accepted` | Se aceptó: a mano, por solicitud cruzada o con un link de invitación | `requesterId` (quien la mandó, o quien creó el link), `addresseeId` (quien aceptó), `acceptedAt` |
 | `friend.removed` | Rechazo, cancelación o eliminación | `userId` (quien la borró), `otherUserId`, `reason` (`declined` / `cancelled` / `removed`), `removedAt` |
 
 Solo ids: ni nombres ni avatares. El cliente los resuelve con la API.

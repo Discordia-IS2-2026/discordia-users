@@ -161,6 +161,35 @@ Errores (formato problem+json con un campo `code` estable, que es lo que usa el 
   Las decisiones de diseño están en
   [docs/adr/ADR-0003-amigos.md](docs/adr/ADR-0003-amigos.md).
 
+### Link de invitación
+
+Además de agregar por nombre, cada usuario puede compartir un link
+(`{web}/friend-invite/{code}`). Quien lo abre y lo acepta queda como amigo **al
+instante**, sin solicitud pendiente: quien creó el link ya dio su consentimiento.
+Como en Discord, el link vence a los 7 días, sirve para cualquier cantidad de
+personas y se puede revocar. Código en `app/api/friend_invites.py`; modelo
+`FriendInvite` (tabla `friend_invites`, migración `c4a7e1f9d2b5`).
+
+| Método y ruta | Qué hace | Respuestas |
+|---|---|---|
+| `POST /users/me/friends/invites` | Mi link activo `{ code, expires_at }`. Si no tengo, o si vence en menos de un día, crea uno nuevo | 200 · 400 `cannot_friend_bot` |
+| `DELETE /users/me/friends/invites` | Revoca todos mis links. El próximo POST crea otro | 204 |
+| `GET /users/friend-invites/{code}` | Vista previa: `{ inviter, expires_at, status }`, con `status` = mi relación con quien invita (`none`, `outgoing`, `incoming`, `friends` o `self` si es mi propio link) | 200 · 404 `friend_invite_not_found` |
+| `POST /users/friend-invites/{code}/accept` | Acepta: crea la amistad, o pasa a aceptada una solicitud pendiente en cualquier sentido | 200 `friends` (también si ya eran amigos) · 400 `cannot_friend_self` / `cannot_friend_bot` · 403 `friend_request_blocked` · 404 · 503 |
+
+- Un link vencido, revocado o de una cuenta suspendida da el mismo 404, sin decir
+  cuál de las tres cosas pasó.
+- El código son 16 bytes aleatorios (`secrets.token_urlsafe`): no se puede adivinar
+  ni recorrer.
+- Aceptar usa el mismo `INSERT ... ON CONFLICT DO NOTHING` + `SELECT ... FOR UPDATE`
+  que las solicitudes: aceptar el mismo link varias veces en paralelo deja una sola
+  amistad y un solo evento.
+- **No hay evento nuevo:** aceptar encola `friend.request.accepted`, con
+  `requesterId` = quien invitó. notifications ya se lo avisa a los dos por socket.
+- `router_my_friend_invites` se registra antes que `router_friends` en `app/main.py`:
+  si no, `DELETE /users/me/friends/invites` matchea `DELETE /users/me/friends/{user_id}`
+  y responde 422.
+
 ### Variables nuevas
 
 | Variable | Default | Para qué |
@@ -175,7 +204,7 @@ Errores (formato problem+json con un campo `code` estable, que es lo que usa el 
 ### Tests
 
 ```bash
-pytest tests/test_friends.py tests/test_usernames_unique.py tests/test_outbox_relay.py
+pytest tests/test_friends.py tests/test_friend_invites.py tests/test_usernames_unique.py tests/test_outbox_relay.py
 ```
 
 Los de `TestRabbitPublisher` usan un RabbitMQ real y se saltean si no está

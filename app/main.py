@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from app.api.health import router_health
+from app.api.friend_invites import router_friend_invites, router_my_friend_invites
 from app.api.friends import router_friends
 from app.core.config import settings
 from app.core.events import OutboxRelay, RabbitPublisher
@@ -143,6 +144,10 @@ app.include_router(router_auth)
 app.include_router(router_connections)
 app.include_router(router_internal_spotify)
 # Amigos ANTES de users, por la misma razon que connections.
+# Antes que router_friends: si no, DELETE /users/me/friends/invites cae en
+# DELETE /users/me/friends/{user_id} y responde 422.
+app.include_router(router_my_friend_invites)
+app.include_router(router_friend_invites)
 app.include_router(router_friends)
 app.include_router(router_users)
 app.include_router(router_admin)
