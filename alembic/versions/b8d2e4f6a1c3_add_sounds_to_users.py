@@ -1,7 +1,7 @@
 """add sounds to users
 
 Revision ID: b8d2e4f6a1c3
-Revises: f3a7c2e9b1d4
+Revises: b8d2f4a6c1e3
 Create Date: 2026-11-22
 
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 revision: str = "b8d2e4f6a1c3"
-down_revision: Union[str, Sequence[str], None] = "f3a7c2e9b1d4"
+down_revision: Union[str, Sequence[str], None] = "b8d2f4a6c1e3"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

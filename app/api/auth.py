@@ -45,7 +45,10 @@ router_auth = APIRouter(prefix="/auth", tags=["Auth"])
 @router_auth.post("/register", status_code=201)
 async def register(request: CreateUserRequest, db : AsyncSession = Depends(get_db)):
 
-    query = select(User).where(or_(func.lower(User.email) == request.email.lower(), User.name == request.name))
+    # El nombre se compara sin distinguir mayusculas (indice ux_users_name_lower).
+    query = select(User).where(
+        or_(func.lower(User.email) == request.email.lower(), func.lower(User.name) == request.name.lower())
+    )
 
     result = await db.execute(query)
     existiing_user = result.scalars().first()
@@ -55,7 +58,7 @@ async def register(request: CreateUserRequest, db : AsyncSession = Depends(get_d
             logger.warning(f"Intento de registro con email en uso: {request.email}")
             raise EmailAlreadyExists()
 
-        if existiing_user.name == request.name:
+        if existiing_user.name.lower() == request.name.lower():
             logger.warning(f"Intento de registro con username en uso: {request.name}")
             raise UsernameAlreadyExists()
 
@@ -67,7 +70,12 @@ async def register(request: CreateUserRequest, db : AsyncSession = Depends(get_d
         password_hash=hashed_password
     )
     db.add(user)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:
+        # Otro registro tomo el mismo email o nombre entre la busqueda y el insert.
+        await db.rollback()
+        raise UsernameAlreadyExists() if await _is_name_taken(db, request.name) else EmailAlreadyExists()
 
     # Una cuenta nueva no tiene 2FA: la sesion se emite directo.
     session = await issue_session(db, user)
@@ -454,7 +462,7 @@ async def _authenticate_google_user(db: AsyncSession, user: User) -> AuthSession
 
 
 async def _is_name_taken(db: AsyncSession, name: str) -> bool:
-    result = await db.execute(select(User.id).where(User.name == name))
+    result = await db.execute(select(User.id).where(func.lower(User.name) == name.lower()))
     return result.first() is not None
 
 
@@ -552,6 +560,9 @@ async def complete_google_signup(request: GoogleUsernameRequest, db: AsyncSessio
         await db.rollback()
         user = await _find_or_link_google_user(db, subject, email)
         if user is None:
+            # No era el email ni la identidad: otro tomo el nombre en ese instante.
+            if await _is_name_taken(db, request.name):
+                raise UsernameAlreadyExists()
             raise
         return await _authenticate_google_user(db, user)
 

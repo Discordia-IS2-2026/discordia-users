@@ -3,7 +3,8 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.db.session import get_db
 from app.core.dependencies import get_current_user_id
@@ -18,7 +19,7 @@ from app.schemas.users import (
     PublicUserResponse,
     PublicUserProfileResponse,
 )
-from app.core.exceptions import ProfileUnavailable, UserNotFound
+from app.core.exceptions import ProfileUnavailable, UserNotFound, UsernameAlreadyExists
 
 router_users = APIRouter(prefix="/users", tags=["Users"])
 
@@ -132,6 +133,17 @@ async def update_me(
     if not user:
         raise UserNotFound()
 
+    # Cambiar el nombre a uno que ya usa otra cuenta (sin distinguir mayusculas)
+    # da 409. Cambiar solo las mayusculas del propio nombre esta permitido.
+    if request.name.lower() != user.name.lower():
+        taken = (
+            await db.execute(
+                select(User.id).where(func.lower(User.name) == request.name.lower(), User.id != user.id)
+            )
+        ).first()
+        if taken:
+            raise UsernameAlreadyExists()
+
     user.name = request.name
     user.bio = request.bio
     user.avatar_url = request.avatar_url
@@ -139,7 +151,12 @@ async def update_me(
     user.custom_status = request.custom_status
     user.custom_status_emoji = request.custom_status_emoji
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Otro request tomo el mismo nombre entre la verificacion y el commit.
+        await db.rollback()
+        raise UsernameAlreadyExists()
     await db.refresh(user)
 
     return await _own_profile(db, user)
