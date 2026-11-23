@@ -62,3 +62,22 @@ class FriendRequestResult(BaseModel):
     user: PublicUserResponse
     # outgoing: quedo pendiente. friends: el otro ya me habia mandado una y se acepto.
     status: Literal["outgoing", "friends"]
+
+
+class FriendInviteResponse(BaseModel):
+    """Mi link de invitacion. El cliente arma la URL: {origen}/friend-invite/{code}."""
+
+    code: str
+    expires_at: datetime
+
+
+class FriendInvitePreview(BaseModel):
+    """Lo que ve quien abre un link: de quien es y que relacion tiene con esa persona.
+
+    status es la relacion desde el punto de vista de quien abre el link; "self"
+    si abre su propio link (el cliente no muestra el boton de aceptar).
+    """
+
+    inviter: PublicUserResponse
+    expires_at: datetime
+    status: Literal["none", "outgoing", "incoming", "friends", "self"]

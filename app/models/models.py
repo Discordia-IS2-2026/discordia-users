@@ -391,6 +391,36 @@ class Friendship(Base):
         return self.user_high_id if self.user_low_id == user_id else self.user_low_id
 
 
+class FriendInvite(Base):
+    """Link de invitacion de amistad (US Amigos: link de invitacion).
+
+    Quien crea el link ya acepta de antemano: cualquiera que lo abra y lo acepte
+    queda como amigo directo, sin solicitud pendiente. Como en Discord, vence a
+    los 7 dias, sirve para cualquier cantidad de personas y se puede revocar.
+
+    code es la clave primaria y lo unico que viaja en la URL
+    (/friend-invite/{code}): 16 bytes aleatorios en base64url, imposibles de
+    adivinar. uses es solo informativo (cuantos lo aceptaron).
+    """
+
+    __tablename__ = "friend_invites"
+    __table_args__ = (Index("ix_friend_invites_inviter_id", "inviter_id"),)
+
+    code: Mapped[str] = mapped_column(String(64), primary_key=True)
+    inviter_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    uses: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0", default=0)
+
+    def is_active(self, now: datetime) -> bool:
+        return self.revoked_at is None and self.expires_at > now
+
+
 class OutboxEvent(Base):
     """Evento de dominio pendiente de publicar en RabbitMQ (patron outbox).
 
