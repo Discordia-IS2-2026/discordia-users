@@ -69,9 +69,11 @@ def unavailable() -> BillingVerificationError:
 
 
 async def require_billing_service(token: str | None = Security(service_key)) -> None:
-    # Unlike legacy internal routes, missing configuration never grants access.
+    # Match existing internal routes: optional service credential, mandatory staff JWT.
     expected = settings.internal_service_token
-    if len(expected) < 32:
+    if not expected:
+        return
+    if len(expected) < 32 or any(character.isspace() for character in expected):
         raise unavailable()
     if token is None or not hmac.compare_digest(token.encode(), expected.encode()):
         raise BillingVerificationError(
@@ -124,10 +126,10 @@ async def billing_actor_id(
         **{
             status: {"model": BillingVerificationProblem, "description": description}
             for status, description in {
-                401: "Invalid service credential, access token or revoked session",
+                401: "Invalid access token, revoked session or configured service credential",
                 403: "Access token does not carry the global staff role",
                 404: "Authenticated recipient lookup: BILLING_RECIPIENT_NOT_FOUND",
-                503: "Service credential not configured, Redis or database unavailable",
+                503: "Invalid configured service credential, Redis or database unavailable",
             }.items()
         },
     },
@@ -138,7 +140,7 @@ async def verify_billing_identity(
     actor_id: UUID = Depends(billing_actor_id),
     db: AsyncSession = Depends(get_db),
 ) -> BillingIdentityResponse:
-    """Require BOTH service credential and non-revoked staff JWT.
+    """Require a non-revoked staff JWT and the service credential when configured.
 
     Like /admin, staff authority comes from the JWT, not a live actor lookup.
     Recipients may be active/suspended and user/staff. Only their state is read

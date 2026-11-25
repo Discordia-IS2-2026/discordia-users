@@ -15,23 +15,28 @@ esa documentación de Billing queda pendiente de alinear en su repositorio.
 UUID obligatorio. No recibe body ni acepta una identidad suministrada mediante
 `x-user-id`, `x-user-role` o parámetros como sustituto del JWT.
 
-Requiere **ambas** credenciales:
+Requiere siempre Bearer staff; el header de servicio solo es obligatorio si Users
+tiene `INTERNAL_SERVICE_TOKEN` configurado:
 
 ```http
 Authorization: Bearer <access token del administrador>
 x-internal-token: <INTERNAL_SERVICE_TOKEN compartido con Billing>
 ```
 
-El secreto interno debe tener al menos 32 caracteres. Se compara en tiempo
-constante. Ausente o demasiado corto en configuración: 503; no hay bypass de
-desarrollo. Esto no modifica la política de endpoints internos legacy de Spotify.
+El secreto interno ausente/vacío no se exige, siguiendo el modelo interno existente.
+Si se configura, debe tener al menos 32 caracteres sin espacios y se compara en
+tiempo constante; un header ausente/incorrecto devuelve 401, configuración inválida
+devuelve 503. No se permite fallback ante errores. Sin secreto, el JWT staff y
+la revocación siguen siendo obligatorios y se confía en la red privada para la
+identidad del servicio. Nunca publicar esta ruta directamente en Internet.
+Esto no modifica los endpoints internos de Spotify.
 El JWT usa la firma y algoritmo configurados en Users; debe ser de acceso, incluir
 UUID `sub`, `rol=staff`, `iat` y `exp` válidos. `nbf` se valida si está presente.
 Debe ser compatible con Billing, que actualmente exige HS256.
 
 Orden de validación:
 
-1. Credencial de servicio.
+1. Credencial de servicio, cuando está configurada.
 2. Firma, expiración, tipo de token y claims del administrador.
 3. Revocación de sesión en Redis mediante `password_revoked:{sub}`. Timeout de
    dos segundos; errores o datos inválidos fallan cerrados con 503.
@@ -88,7 +93,7 @@ crudas de dependencias.
 - La consulta no cachea resultados de Redis. No reemplaza una transacción de Billing ni
   proporciona atomicidad entre bases de microservicios. Una revocación posterior
   a este snapshot puede competir con una operación ya autorizada.
-- Billing debe usar el origen privado de Users y el mismo secreto interno. Nunca
+- Billing debe usar el origen privado de Users y el mismo secreto interno si se habilita. Nunca
   publicar este endpoint como ruta pública ni reenviar `/internal` desde Gateway.
 - Gateway todavía debe proteger las rutas administrativas de Billing, comprobar
   revocación fail-closed y aplicar rate limiting distribuido. Infra debe pasar las

@@ -224,7 +224,7 @@ def read_root():
 
 
 # FastAPI documents separate Security dependencies as OR by default. Billing
-# requires BOTH credentials; keep this route's OpenAPI aligned with enforcement.
+# requires the staff Bearer plus the service credential when configured.
 _default_openapi = app.openapi
 
 
@@ -233,6 +233,7 @@ def openapi_with_billing_security():
     operation = schema["paths"]["/internal/billing/users/{user_id}"]["get"]
     operation["security"] = [
         {"BillingServiceToken": [], "BillingStaffBearer": []}
+        if settings.internal_service_token else {"BillingStaffBearer": []}
     ]
     # Users' existing RequestValidationError handler returns 400, not 422.
     operation["responses"].pop("422", None)

@@ -115,7 +115,7 @@ async def test_service_credential_is_mandatory_even_with_staff_jwt(client, servi
     billing.is_session_revoked.assert_not_awaited()
 
 
-@pytest.mark.parametrize("configured", ["", "short"])
+@pytest.mark.parametrize("configured", ["short", " " * 32])
 async def test_missing_service_configuration_fails_closed(client, monkeypatch, configured):
     monkeypatch.setattr(settings, "internal_service_token", configured)
     response = await client.get(path(uuid.uuid4()), headers=headers(uuid.uuid4()))
@@ -123,11 +123,25 @@ async def test_missing_service_configuration_fails_closed(client, monkeypatch, c
     billing.is_session_revoked.assert_not_awaited()
 
 
+async def test_empty_service_token_allows_staff_bearer_without_service_header(client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "internal_service_token", "")
+    actor = await make_user(db_session, role=UserRole.staff)
+    target = await make_user(db_session, status=UserStatus.suspended)
+    request_headers = headers(actor.id)
+    del request_headers["x-internal-token"]
+    response = await client.get(path(target.id), headers=request_headers)
+    assert response.status_code == 200
+    assert response.json()["data"]["actor"]["id"] == str(actor.id)
+    billing.is_session_revoked.assert_awaited_once()
+
+
 @pytest.mark.parametrize("kind", [
     "missing", "garbage", "signature", "expired", "refresh", "mfa",
     "sub", "iat", "exp", "future", "algorithm", "user",
 ])
-async def test_invalid_or_non_staff_identity_is_denied(client, monkeypatch, kind):
+@pytest.mark.parametrize("configured", ["", SERVICE_TOKEN])
+async def test_invalid_or_non_staff_identity_is_denied(client, monkeypatch, kind, configured):
+    monkeypatch.setattr(settings, "internal_service_token", configured)
     lookup = AsyncMock()
     monkeypatch.setattr(AsyncSession, "get", lookup)
     now = int(time.time())
@@ -173,7 +187,9 @@ async def test_identity_headers_do_not_override_jwt_actor(client, db_session):
 
 
 @pytest.mark.parametrize("failure", [ConnectionError("offline"), ValueError("invalid redis record"), TimeoutError()])
-async def test_revocation_unavailable_never_grants_authority(client, monkeypatch, failure):
+@pytest.mark.parametrize("configured", ["", SERVICE_TOKEN])
+async def test_revocation_unavailable_never_grants_authority(client, monkeypatch, failure, configured):
+    monkeypatch.setattr(settings, "internal_service_token", configured)
     monkeypatch.setattr(billing, "is_session_revoked", AsyncMock(side_effect=failure))
     response = await client.get(path(uuid.uuid4()), headers=headers(uuid.uuid4()))
     assert response.status_code == 503
@@ -237,10 +253,14 @@ async def test_same_user_context_is_allowed_billing_owns_self_adjustment_rejecti
     assert response.json()["data"]["actor"] == response.json()["data"]["user"]
 
 
-def test_openapi_requires_both_credentials_and_minimal_response():
+@pytest.mark.parametrize("configured", ["", SERVICE_TOKEN])
+def test_openapi_requires_configured_credentials_and_minimal_response(monkeypatch, configured):
+    monkeypatch.setattr(settings, "internal_service_token", configured)
     schema = app.openapi()
     operation = schema["paths"]["/internal/billing/users/{user_id}"]["get"]
-    assert operation["security"] == [{"BillingServiceToken": [], "BillingStaffBearer": []}]
+    assert operation["security"] == [
+        {"BillingServiceToken": [], "BillingStaffBearer": []} if configured else {"BillingStaffBearer": []}
+    ]
     assert schema["components"]["schemas"]["BillingRecipientIdentity"]["properties"].keys() == {"id", "role", "status"}
     assert operation["parameters"][0]["schema"]["format"] == "uuid"
     assert "400" in operation["responses"] and "422" not in operation["responses"]
