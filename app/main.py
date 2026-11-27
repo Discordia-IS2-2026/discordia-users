@@ -10,6 +10,11 @@ from app.db.session import AsyncSession as AppSessionmaker
 from app.api.auth import router_auth
 from app.api.users import router_users
 from app.api.admin_users import router_admin
+from app.api.internal_billing import (
+    BillingVerificationError,
+    billing_verification_error_handler,
+    router_internal_billing,
+)
 from app.api.two_factor import router_two_factor
 from app.api.connections import router_connections, router_internal_spotify
 
@@ -151,6 +156,8 @@ app.include_router(router_friend_invites)
 app.include_router(router_friends)
 app.include_router(router_users)
 app.include_router(router_admin)
+app.include_router(router_internal_billing)
+app.add_exception_handler(BillingVerificationError, billing_verification_error_handler)
 app.include_router(router_two_factor)
 
 app.add_exception_handler(
@@ -214,3 +221,23 @@ def read_root():
     logger.info("root_endpoint_called")
 
     return {"hola": "root"}
+
+
+# FastAPI documents separate Security dependencies as OR by default. Billing
+# requires the staff Bearer plus the service credential when configured.
+_default_openapi = app.openapi
+
+
+def openapi_with_billing_security():
+    schema = _default_openapi()
+    operation = schema["paths"]["/internal/billing/users/{user_id}"]["get"]
+    operation["security"] = [
+        {"BillingServiceToken": [], "BillingStaffBearer": []}
+        if settings.internal_service_token else {"BillingStaffBearer": []}
+    ]
+    # Users' existing RequestValidationError handler returns 400, not 422.
+    operation["responses"].pop("422", None)
+    return schema
+
+
+app.openapi = openapi_with_billing_security
