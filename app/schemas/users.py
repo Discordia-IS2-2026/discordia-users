@@ -325,6 +325,31 @@ class AdminUsersPage(BaseModel):
     total: int
 
 
+class AdminUserName(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class UserModerationActionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    action: str
+    actor_id: uuid.UUID | None
+    reason: str | None
+    occurred_at: datetime
+
+
+class UserSessionActivity(BaseModel):
+    id: uuid.UUID
+    occurred_at: datetime
+
+
+class AdminUserDossier(BaseModel):
+    user: AdminUserResponse
+    recent_sessions: list[UserSessionActivity]
+    moderation_actions: list[UserModerationActionResponse]
+
+
 class SuspendUserRequest(BaseModel):
     """Motivo de la suspensión: obligatorio y con trazabilidad."""
 

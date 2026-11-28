@@ -4,7 +4,7 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,8 +19,8 @@ from app.core.exceptions import (
 )
 from app.core.redis_client import revoke_user_sessions
 from app.db.session import get_db
-from app.models.models import RefreshToken, User, UserRole, UserStatus
-from app.schemas.users import AdminUserResponse, AdminUsersPage, SuspendUserRequest
+from app.models.models import RefreshToken, User, UserModerationAction, UserRole, UserStatus
+from app.schemas.users import AdminUserDossier, AdminUserName, AdminUserResponse, AdminUsersPage, SuspendUserRequest
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +129,50 @@ async def list_users(
     )
 
 
+@router_admin.get("/users/names", response_model=list[AdminUserName])
+async def user_names(
+    response: Response,
+    ids: list[uuid.UUID] = Query(min_length=1, max_length=100),
+    staff_id: str = Depends(get_current_staff_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Nombres para auditoría, incluidas cuentas suspendidas; solo accesible a staff."""
+    result = await db.execute(select(User.id, User.name).where(User.id.in_(set(ids))))
+    response.headers["Cache-Control"] = "private, no-store"
+    return result.mappings().all()
+
+
+@router_admin.get("/users/{user_id}/dossier", response_model=AdminUserDossier)
+async def user_dossier(
+    user_id: uuid.UUID,
+    response: Response,
+    staff_id: str = Depends(get_current_staff_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cuenta, últimas 20 sesiones emitidas e historial de medidas de plataforma.
+
+    Las sesiones incluyen renovaciones; no representan presencia ni mensajes.
+    Nunca se devuelven tokens, hashes o datos de autenticación.
+    """
+    target = await db.get(User, user_id)
+    if target is None:
+        raise UserNotFound()
+    sessions = (await db.execute(
+        select(RefreshToken.id, RefreshToken.created_at.label("occurred_at"))
+        .where(RefreshToken.user_id == user_id)
+        .order_by(RefreshToken.created_at.desc(), RefreshToken.id.desc())
+        .limit(20)
+    )).mappings().all()
+    actions = (await db.execute(
+        select(UserModerationAction)
+        .where(UserModerationAction.user_id == user_id)
+        .order_by(UserModerationAction.occurred_at.desc(), UserModerationAction.id.desc())
+    )).scalars().all()
+    response.headers["Cache-Control"] = "private, no-store"
+    logger.info("Expediente consultado: staff_id=%s user_id=%s", staff_id, user_id)
+    return AdminUserDossier(user=target, recent_sessions=sessions, moderation_actions=actions)
+
+
 @router_admin.post("/users/{user_id}/suspend", response_model=AdminUserResponse)
 async def suspend_user(
     user_id: uuid.UUID,
@@ -146,7 +190,7 @@ async def suspend_user(
     if user_id == uuid.UUID(staff_id):
         raise SelfSuspensionError()
 
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(select(User).where(User.id == user_id).with_for_update())
     target = result.scalars().first()
 
     if not target:
@@ -162,6 +206,10 @@ async def suspend_user(
     target.suspended_at = now
     target.suspended_by = uuid.UUID(staff_id)
     target.suspended_reason = request.reason
+    db.add(UserModerationAction(
+        user_id=target.id, action="ACCOUNT_SUSPENDED", actor_id=uuid.UUID(staff_id),
+        reason=request.reason, occurred_at=now,
+    ))
 
     result = await db.execute(
         select(RefreshToken).where(
@@ -199,7 +247,7 @@ async def reactivate_user(
     par nuevo. Como el perfil público se sirve filtrando por status active, la
     cuenta vuelve a ser visible automáticamente.
     """
-    result = await db.execute(select(User).where(User.id == user_id))
+    result = await db.execute(select(User).where(User.id == user_id).with_for_update())
     target = result.scalars().first()
 
     if not target:
@@ -208,6 +256,10 @@ async def reactivate_user(
         raise NotSuspendedError()
 
     target.status = UserStatus.active
+    db.add(UserModerationAction(
+        user_id=target.id, action="ACCOUNT_REACTIVATED", actor_id=uuid.UUID(staff_id),
+        reason=None, occurred_at=datetime.now(timezone.utc),
+    ))
     target.suspended_at = None
     target.suspended_by = None
     target.suspended_reason = None
