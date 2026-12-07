@@ -1,5 +1,5 @@
 from cryptography.fernet import Fernet
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -39,11 +39,70 @@ class Settings(BaseSettings):
     # Vida del token que permite elegir el nombre de usuario despues del primer login con Google.
     google_signup_token_expire_minutes: int = Field(default=15, validation_alias="GOOGLE_SIGNUP_TOKEN_EXPIRE_MINUTES")
 
+    # Emails de las cuentas de servicio (bot de musica), separados por coma. Al
+    # registrarse, loguearse o renovar la sesion, esas cuentas quedan marcadas como
+    # bot (users.is_bot) y su access token lleva el claim "bot": true. Vacio = ninguna.
+    bot_account_emails: str = Field(default="", validation_alias="BOT_ACCOUNT_EMAILS")
+
     redis_url: str = Field(validation_alias="REDIS_URL")
 
     # Clave Fernet con la que se cifra el secreto TOTP de cada usuario (2FA). Si se
     # pierde, nadie con 2FA activo puede volver a entrar con su autenticador.
     totp_encryption_key: str = Field(validation_alias="TOTP_ENCRYPTION_KEY")
+
+    # Spotify: actividad "escuchando ahora" (estado de actividad enriquecido). El
+    # backend hace el OAuth y guarda el refresh token cifrado; el cliente nunca ve
+    # tokens de Spotify. Todo deshabilitado por defecto.
+    spotify_enabled: bool = Field(default=False, validation_alias="SPOTIFY_ENABLED")
+    spotify_client_id: str = Field(default="", validation_alias="SPOTIFY_CLIENT_ID")
+    spotify_client_secret: str = Field(default="", validation_alias="SPOTIFY_CLIENT_SECRET")
+    spotify_redirect_uri: str = Field(default="", validation_alias="SPOTIFY_REDIRECT_URI")
+    # Base URLs configurables para tests (nunca se hardcodean en los tests).
+    spotify_accounts_base_url: str = Field(
+        default="https://accounts.spotify.com", validation_alias="SPOTIFY_ACCOUNTS_BASE_URL"
+    )
+    spotify_api_base_url: str = Field(
+        default="https://api.spotify.com", validation_alias="SPOTIFY_API_BASE_URL"
+    )
+    # Clave Fernet propia para el refresh token de Spotify (separada de la de TOTP).
+    spotify_token_encryption_key: str = Field(
+        default="", validation_alias="SPOTIFY_TOKEN_ENCRYPTION_KEY"
+    )
+    spotify_request_timeout_seconds: float = Field(
+        default=5, validation_alias="SPOTIFY_REQUEST_TIMEOUT_SECONDS"
+    )
+    # Vida del `state` OAuth (un solo uso) en Redis.
+    spotify_oauth_state_ttl_seconds: int = Field(
+        default=600, validation_alias="SPOTIFY_OAUTH_STATE_TTL_SECONDS"
+    )
+    # Token service-to-service para los endpoints /internal (lo manda presence).
+    # Vacio: no se exige (red interna de Docker, como en el resto de los servicios).
+    internal_service_token: str = Field(default="", validation_alias="INTERNAL_SERVICE_TOKEN")
+
+    # Eventos de dominio por RabbitMQ (US Amigos). Los cambios se guardan en la
+    # tabla outbox_events y un relay en segundo plano los publica en un exchange
+    # topic. RABBITMQ_URL vacio = relay apagado: los eventos quedan esperando en
+    # la tabla y salen cuando se configure (nunca se pierden).
+    rabbitmq_url: str = Field(default="", validation_alias="RABBITMQ_URL")
+    rabbitmq_users_exchange: str = Field(
+        default="discordia.users", validation_alias="RABBITMQ_USERS_EXCHANGE"
+    )
+    rabbitmq_publish_timeout_seconds: float = Field(
+        default=5, validation_alias="RABBITMQ_PUBLISH_TIMEOUT_SECONDS"
+    )
+    outbox_poll_interval_seconds: float = Field(
+        default=1, validation_alias="OUTBOX_POLL_INTERVAL_SECONDS"
+    )
+
+    # Los bloqueos de mensajes directos son de discordia-messaging. Antes de crear
+    # o aceptar una solicitud de amistad se le pregunta (con el JWT del propio
+    # usuario) si alguno bloqueo al otro. Vacio = no se consulta (solo para
+    # desarrollo y tests); con URL, si messaging no responde la solicitud falla
+    # cerrada con 503.
+    messaging_service_url: str = Field(default="", validation_alias="MESSAGING_SERVICE_URL")
+    messaging_request_timeout_seconds: float = Field(
+        default=3, validation_alias="MESSAGING_REQUEST_TIMEOUT_SECONDS"
+    )
 
     db_user: str = Field(validation_alias="POSTGRES_USER")
     db_password: str = Field(validation_alias="POSTGRES_PASSWORD")
@@ -68,9 +127,63 @@ class Settings(BaseSettings):
             ) from None
         return value
 
+    @field_validator("spotify_token_encryption_key")
+    @classmethod
+    def _validate_spotify_token_encryption_key(cls, value: str) -> str:
+        # Igual que la clave TOTP: si viene, tiene que ser una clave Fernet valida.
+        # Vacia es valido mientras Spotify este deshabilitado.
+        if not value:
+            return value
+        try:
+            Fernet(value.encode("utf-8"))
+        except (ValueError, TypeError):
+            raise ValueError(
+                "SPOTIFY_TOKEN_ENCRYPTION_KEY no es una clave Fernet valida (32 bytes en "
+                "base64 url-safe). Generala con: python -c \"from cryptography.fernet "
+                "import Fernet; print(Fernet.generate_key().decode())\""
+            ) from None
+        return value
+
+    @model_validator(mode="after")
+    def _validate_spotify_configuration(self):
+        # Con Spotify habilitado, arrancar sin credenciales daria un 500 recien al
+        # conectar la cuenta: mejor fallar al iniciar y decir que falta.
+        if self.spotify_enabled:
+            missing = [
+                name
+                for name, value in (
+                    ("SPOTIFY_CLIENT_ID", self.spotify_client_id),
+                    ("SPOTIFY_CLIENT_SECRET", self.spotify_client_secret),
+                    ("SPOTIFY_REDIRECT_URI", self.spotify_redirect_uri),
+                    ("SPOTIFY_TOKEN_ENCRYPTION_KEY", self.spotify_token_encryption_key),
+                )
+                if not value
+            ]
+            if missing:
+                raise ValueError(
+                    "SPOTIFY_ENABLED=true requiere: " + ", ".join(missing)
+                )
+        return self
+
+    @property
+    def spotify_configured(self) -> bool:
+        return bool(
+            self.spotify_enabled
+            and self.spotify_client_id
+            and self.spotify_client_secret
+            and self.spotify_redirect_uri
+            and self.spotify_token_encryption_key
+        )
+
     @property
     def google_client_id_list(self) -> list[str]:
         return [client_id.strip() for client_id in self.google_client_ids.split(",") if client_id.strip()]
+
+    @property
+    def bot_account_email_set(self) -> frozenset[str]:
+        return frozenset(
+            email.strip().lower() for email in self.bot_account_emails.split(",") if email.strip()
+        )
 
     @property
     def db_url(self) -> str:

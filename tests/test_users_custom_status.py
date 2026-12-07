@@ -181,6 +181,7 @@ class TestCustomStatusPrivacy:
             "bio",
             "custom_status",
             "custom_status_emoji",
+            "is_bot",
         }
         assert beto["user"]["email"] not in str(body)
 

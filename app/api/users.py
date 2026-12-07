@@ -3,18 +3,23 @@ import uuid
 from fastapi import APIRouter, Depends, Query
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from app.db.session import get_db
 from app.core.dependencies import get_current_user_id
 from app.models.models import TwoFactorStatus, User, UserStatus, UserTwoFactor
 from app.schemas.users import (
+    AppearanceResponse,
+    SoundsResponse,
     UserProfileResponse,
+    UpdateAppearanceRequest,
+    UpdateSoundsRequest,
     UpdateUserRequest,
     PublicUserResponse,
     PublicUserProfileResponse,
 )
-from app.core.exceptions import ProfileUnavailable, UserNotFound
+from app.core.exceptions import ProfileUnavailable, UserNotFound, UsernameAlreadyExists
 
 router_users = APIRouter(prefix="/users", tags=["Users"])
 
@@ -30,8 +35,26 @@ async def _own_profile(db: AsyncSession, user: User) -> UserProfileResponse:
         update={
             "two_factor_enabled": status == TwoFactorStatus.active,
             "has_password": user.password_hash is not None,
+            "appearance": _appearance(user),
+            "sounds": _sounds(user),
         }
     )
+
+
+def _appearance(user: User) -> AppearanceResponse:
+    return AppearanceResponse(
+        theme=user.theme,
+        custom_accent=user.custom_theme_accent,
+        custom_background=user.custom_theme_background,
+    )
+
+def _sounds(user: User) -> SoundsResponse:
+    return SoundsResponse(
+        call_ringtone=user.call_ringtone,
+        call_ringtone_start=user.call_ringtone_start,
+        message_sound=user.message_sound,
+    )
+
 
 MAX_IDS_PER_REQUEST = 100
 
@@ -110,6 +133,17 @@ async def update_me(
     if not user:
         raise UserNotFound()
 
+    # Cambiar el nombre a uno que ya usa otra cuenta (sin distinguir mayusculas)
+    # da 409. Cambiar solo las mayusculas del propio nombre esta permitido.
+    if request.name.lower() != user.name.lower():
+        taken = (
+            await db.execute(
+                select(User.id).where(func.lower(User.name) == request.name.lower(), User.id != user.id)
+            )
+        ).first()
+        if taken:
+            raise UsernameAlreadyExists()
+
     user.name = request.name
     user.bio = request.bio
     user.avatar_url = request.avatar_url
@@ -117,10 +151,67 @@ async def update_me(
     user.custom_status = request.custom_status
     user.custom_status_emoji = request.custom_status_emoji
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Otro request tomo el mismo nombre entre la verificacion y el commit.
+        await db.rollback()
+        raise UsernameAlreadyExists()
     await db.refresh(user)
 
     return await _own_profile(db, user)
+
+
+@router_users.put("/me/appearance", response_model=AppearanceResponse)
+async def update_my_appearance(
+    request: UpdateAppearanceRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cambia el tema del cliente. Separado de PUT /users/me para que editar el
+    perfil (que reemplaza todos sus campos) no pise el tema elegido."""
+    query = select(User).where(User.id == current_user_id)
+    user = (await db.execute(query)).scalars().first()
+
+    if not user:
+        raise UserNotFound()
+
+    user.theme = request.theme
+    # Los colores se guardan si vienen; pasar a un tema predefinido sin mandarlos
+    # conserva el ultimo tema personalizado.
+    if request.custom_accent is not None:
+        user.custom_theme_accent = request.custom_accent.lower()
+    if request.custom_background is not None:
+        user.custom_theme_background = request.custom_background.lower()
+
+    await db.commit()
+    await db.refresh(user)
+
+    return _appearance(user)
+
+
+@router_users.put("/me/sounds", response_model=SoundsResponse)
+async def update_my_sounds(
+    request: UpdateSoundsRequest,
+    current_user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cambia el tono de llamada y el sonido de mensaje. Separado de PUT /users/me
+    (igual que el tema) para que editar el perfil no pise los sonidos elegidos."""
+    query = select(User).where(User.id == current_user_id)
+    user = (await db.execute(query)).scalars().first()
+
+    if not user:
+        raise UserNotFound()
+
+    user.call_ringtone = request.call_ringtone
+    user.call_ringtone_start = request.call_ringtone_start
+    user.message_sound = request.message_sound
+
+    await db.commit()
+    await db.refresh(user)
+
+    return _sounds(user)
 
 
 @router_users.get("/{user_id}", response_model=PublicUserProfileResponse)

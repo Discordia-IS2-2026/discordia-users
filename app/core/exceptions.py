@@ -108,3 +108,42 @@ class InvalidGoogleToken(Exception):
 class IdentityProviderUnavailable(Exception):
     """No se pudo contactar a Google para validar el token (CA3)."""
     pass
+
+
+class SpotifyDisabled(Exception):
+    """La integracion con Spotify no esta habilitada o configurada."""
+    pass
+
+
+class SpotifyOAuthStateInvalid(Exception):
+    """El `state` del callback no existe, ya se uso o expiro."""
+    pass
+
+
+class SpotifyOAuthError(Exception):
+    """El proveedor rechazo el canje del codigo o la cuenta no se pudo vincular."""
+    pass
+
+
+class ConnectionNotFound(Exception):
+    """El usuario no tiene una conexion con ese proveedor."""
+    pass
+
+
+class InternalServiceUnauthorized(Exception):
+    """Falta o no coincide el header x-internal-token de un endpoint interno."""
+    pass
+
+
+class FriendshipError(Exception):
+    """Error de la API de amigos con su status HTTP y un codigo estable.
+
+    El cliente decide el mensaje a mostrar por `code` (no por el texto): por
+    ejemplo friend_request_blocked o already_friends.
+    """
+
+    def __init__(self, status_code: int, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.status_code = status_code
+        self.code = code
+        self.detail = detail

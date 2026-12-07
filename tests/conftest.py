@@ -31,8 +31,12 @@ TEST_DATABASE_URL = (
 )
 
 TABLES_TO_TRUNCATE = (
+    "outbox_events",
+    "friend_invites",
+    "friendships",
     "mfa_recovery_codes",
     "user_mfa",
+    "user_connections",
     "federated_identities",
     "refresh_tokens",
     "password_reset_tokens",
